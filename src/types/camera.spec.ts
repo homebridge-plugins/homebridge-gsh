@@ -17,6 +17,33 @@ describe('camera', () => {
     });
   });
 
+  describe('iOS 27 tier camera', () => {
+    const tier = (iid: number, aid = 12) => ({
+      ...cameraTemp,
+      aid,
+      iid,
+      uuid: '00008031-0000-1000-8000-0026BB765291',
+      type: 'CameraMultiTierRTPStreamManagement',
+      uniqueId: `tier-${aid}-${iid}`,
+    }) as any;
+
+    it('exposes the first tier stream of a tier-only camera', () => {
+      const services = [tier(9, 20), tier(15, 20)];
+      const tierCamera = new Camera({ services });
+      expect((tierCamera.sync(services[0]) as any).type).toBe('action.devices.types.CAMERA');
+      expect(tierCamera.sync(services[1])).toBeUndefined();
+      expect(tierCamera.query(services[0])).toEqual({ online: true });
+      expect(tierCamera.query(services[1])).toBeUndefined();
+    });
+
+    it('hides tier streams on a camera that also has a classic stream', () => {
+      const services = [cameraTemp, tier(9)];
+      const mixed = new Camera({ services });
+      expect(mixed.sync(cameraTemp)).toBeDefined();
+      expect(mixed.sync(services[1])).toBeUndefined();
+    });
+  });
+
   describe('query message', () => {
     it('camera', async () => {
       expect(camera.query(cameraTemp)).toEqual({ online: true });
