@@ -65,6 +65,18 @@ export class Plugin {
         this.log.warn(`Cloud Server Message: ${req.serverMessage}`);
       }
 
+      // SPIKE: Google CameraStream WebRTC signaling relayed from /gsh
+      if (req.body?.action && req.body?.deviceId) {
+        let body;
+        try {
+          body = await this.hap.cameraSignal(req.body);
+        } catch (e) {
+          this.log.error(`[camera] signaling failed: ${e.message}`);
+          body = { error: e.message };
+        }
+        return socket.sendJson({ type: 'response', requestId: req.requestId, body });
+      }
+
       if (!req.body || !req.body.inputs) {
         return;
       }

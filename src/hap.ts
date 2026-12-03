@@ -32,6 +32,8 @@ import { TemperatureSensor } from './types/temperature-sensor.js';
 import { Thermostat } from './types/thermostat.js';
 import { WindowCovering } from './types/window-covering.js';
 import { Window } from './types/window.js';
+import { Camera } from './types/camera.js';
+import { HapCameraStream, WebRTCBridge } from '@homebridge/camera-utils/webrtc';
 
 export class Hap {
   socket;
@@ -63,6 +65,7 @@ export class Hap {
   types = {
     Door: new Door(),
     Doorbell: new Doorbell(),
+    CameraRTPStreamManagement: new Camera(this),
     Fan: new Fan(),
     Fanv2: new Fanv2(),
     GarageDoorOpener: new GarageDoorOpener(),
@@ -653,5 +656,77 @@ export class Hap {
     if (this.hapClient) {
       this.hapClient.destroy();
     }
+  }
+
+  /* SPIKE: camera WebRTC sessions; Google may open several per device (it re-offers), so keep them all */
+  private cameraSessions = new Map<string, Set<{ stream: HapCameraStream; bridge: WebRTCBridge }>>();
+
+  private async closeCameraSession(deviceId: string, session: { stream: HapCameraStream; bridge: WebRTCBridge }) {
+    if (!this.cameraSessions.get(deviceId)?.delete(session)) {
+      return;
+    }
+    await session.bridge.close().catch(() => undefined);
+    await session.stream.stop().catch(() => undefined);
+  }
+
+  /**
+   * Google CameraStream WebRTC signaling, relayed by the cloud server from /gsh.
+   * body: { action: 'offer' | 'answer' | 'end', deviceId, sdp }
+   */
+  async cameraSignal(body: { action: string; deviceId: string; sdp?: string }) {
+    this.log.info(`[camera] ${body.action} for ${body.deviceId}`);
+    if (body.action !== 'offer') {
+      if (body.action === 'end') {
+        for (const session of [...(this.cameraSessions.get(body.deviceId) || [])]) {
+          await this.closeCameraSession(body.deviceId, session);
+        }
+      }
+      return {};
+    }
+    const sdp = body.sdp;
+    if (typeof sdp !== 'string' || sdp.length > 100_000 || !sdp.startsWith('v=0') || !sdp.includes('m=video')) {
+      throw new Error('A WebRTC offer with a video section is required');
+    }
+    const service = this.services.find(x => x.uniqueId === body.deviceId && x.type === 'CameraRTPStreamManagement');
+    if (!service?.instance?.ipAddress) {
+      throw new Error(`Camera ${body.deviceId} not found`);
+    }
+    const iidOf = (type: string) => service.serviceCharacteristics.find(c => c.type === type)?.iid;
+    const stream = new HapCameraStream({
+      host: service.instance.ipAddress,
+      port: service.instance.port,
+      pin: this.pin,
+      name: service.serviceName,
+      camera: {
+        aid: service.aid,
+        setup: iidOf('SetupEndpoints'),
+        selected: iidOf('SelectedRTPStreamConfiguration'),
+        active: iidOf('Active'),
+        audio: iidOf('SupportedAudioStreamConfiguration'),
+        video: iidOf('SupportedVideoStreamConfiguration'),
+      },
+    });
+    const bridge = new WebRTCBridge({
+      sessionId: crypto.randomUUID(),
+      stream,
+      debug: m => this.log.debug(`[camera] ${service.serviceName} ${m}`),
+      warn: m => this.log.warn(`[camera] ${service.serviceName} ${m}`),
+    });
+    const session = { stream, bridge };
+    if (!this.cameraSessions.has(body.deviceId)) {
+      this.cameraSessions.set(body.deviceId, new Set());
+    }
+    this.cameraSessions.get(body.deviceId).add(session);
+    bridge.onConnectionState((state) => {
+      this.log.info(`[camera] ${service.serviceName} ${state} (${this.cameraSessions.get(body.deviceId)?.size} open)`);
+      if (['failed', 'closed', 'stalled'].includes(state)) {
+        void this.closeCameraSession(body.deviceId, session);
+      }
+    });
+    const started = Date.now();
+    const answer = await bridge.answer(sdp);
+    this.log.info(`[camera] ${service.serviceName} answer in ${Date.now() - started} ms`);
+    // spec: {"action":"answer","sdp":...}; `type` kept as well since the iPhone app accepted it
+    return { action: 'answer', type: 'answer', sdp: answer };
   }
 }
