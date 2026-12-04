@@ -14,6 +14,7 @@ export const CAMERA_TIER_STREAM_TYPE = 'CameraMultiTierRTPStreamManagement';
  * action.devices.types.CAMERA with WebRTC CameraStream. Signaling goes to the cloud /gsh endpoint: Google
  * authenticates with the short-lived camera token the cloud issued in GetCameraStream, and the cloud relays it
  * over the websocket.
+ * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/camera
  */
 export class Camera extends ghToHap implements ghToHap_t {
   iceServers: { urls: string | string[]; username?: string; credential?: string }[] = [
