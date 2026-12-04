@@ -6,6 +6,9 @@ import { Characteristic } from '../hap-types.js';
 import { Hap } from '../hap.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
+/**
+ * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/thermostat
+ */
 export class Thermostat extends ghToHap implements ghToHap_t {
   constructor(
     private hap: Hap,
