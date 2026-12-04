@@ -739,6 +739,8 @@ export class Hap {
     const bridge = new WebRTCBridge({
       sessionId: crypto.randomUUID(),
       stream,
+      // offer candidates on the default-route interface only, not Docker bridges, VPNs or other virtual interfaces
+      iceInterface: 'default-route',
       debug: m => this.log.debug(`[camera] ${service.serviceName} ${m}`),
       warn: m => this.log.warn(`[camera] ${service.serviceName} ${m}`),
     });
