@@ -132,7 +132,7 @@ abstract class FanBase extends ghToHap implements ghToHap_t {
     const rotationSpeed = service.serviceCharacteristics.find(x => x.uuid === Characteristic.RotationSpeed);
     if (rotationSpeed) {
       const current = Number(rotationSpeed.value) || 0;
-      response.currentFanSpeedPercent = current;
+      response.currentFanSpeedPercent = Math.round(current); // Google takes a whole percentage
 
       const steps = getFanSpeedSteps(rotationSpeed);
       if (steps) {

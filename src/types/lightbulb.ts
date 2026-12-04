@@ -5,6 +5,9 @@ import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseComma
 import { Characteristic } from '../hap-types.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
+/**
+ * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/light
+ */
 export class Lightbulb extends ghToHap implements ghToHap_t {
   sync(service: ServiceType): SmartHomeV1SyncDevices {
     const attributes = {} as any;
@@ -67,7 +70,7 @@ export class Lightbulb extends ghToHap implements ghToHap_t {
       const max = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature).maxValue;
       const value = (Number(max) - Number(min)) - (Number(service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature).value) - Number(min)) + Number(min);
       response.color = {
-        temperatureK: 2000 + (6000 - 2000) * ((value - min) / (max - min)),
+        temperatureK: Math.round(2000 + (6000 - 2000) * ((value - min) / (max - min))), // Google takes whole kelvin
       };
     }
 

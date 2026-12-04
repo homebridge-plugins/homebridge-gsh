@@ -408,7 +408,7 @@ export class Hap {
           } else {
             // process the request
             try {
-              response.push(await this.types[service.type].execute(service, command));
+              response.push(this.withExecuteStates(service, await this.types[service.type].execute(service, command)));
             } catch (error) {
               if (this.config.debug) {
                 this.log.debug(`Error executing service: ${JSON.stringify(service)}`);
@@ -419,6 +419,8 @@ export class Hap {
               response.push({
                 ids: [device.id],
                 status: 'ERROR',
+                // errorCode is required with ERROR: https://developers.home.google.com/cloud-to-cloud/intents/errors-exceptions
+                errorCode: error?.name === 'HapCharacteristicError' ? 'deviceOffline' : 'transientError',
                 debugString: error.message,
               });
             }
@@ -435,6 +437,28 @@ export class Hap {
       }
     }
     return response;
+  }
+
+  /**
+   * Google asks a SUCCESS EXECUTE response for the device's new state:
+   * https://developers.home.google.com/cloud-to-cloud/intents/execute
+   * The device types answer SUCCESS without it, so it is filled from the type's QUERY state. hap-client reads each
+   * written characteristic back after the write, so that state is already the new one.
+   */
+  withExecuteStates(service: ServiceType, result: SmartHomeV1ExecuteResponseCommands): SmartHomeV1ExecuteResponseCommands {
+    if (result?.status !== 'SUCCESS' || result.states) {
+      return result;
+    }
+    try {
+      const { id, ...states } = (this.types[service.type].query(service) || {}) as any;
+      if (id || !Object.keys(states).length) {
+        return result;
+      }
+      return { ...result, states: { online: true, ...states } };
+    } catch (e) {
+      this.log.debug(`No states for the EXECUTE response of ${service.serviceName}: ${e.message}`);
+      return result;
+    }
   }
 
   /**

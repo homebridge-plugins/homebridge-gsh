@@ -3,6 +3,9 @@ import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseComma
 import { Characteristic } from '../hap-types.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
+/**
+ * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/securitysystem
+ */
 export class SecuritySystem extends ghToHap implements ghToHap_t {
   public twoFactorRequired = true;
   public returnStateOnExecute = true;

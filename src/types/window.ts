@@ -3,6 +3,9 @@ import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseComma
 import { Characteristic } from '../hap-types.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
+/**
+ * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/window
+ */
 export class Window extends ghToHap implements ghToHap_t {
   sync(service: ServiceType) {
 
