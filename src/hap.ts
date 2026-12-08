@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { Subject } from 'rxjs';
 import { debounceTime, map } from 'rxjs/operators';
 import { Characteristic } from './hap-types.js';
+import { INBOUND_MANUFACTURER, INBOUND_SERIAL_PREFIX } from './gshInbound.js';
 
 import { PluginConfig } from './interfaces.js';
 import { Log } from './logger.js';
@@ -51,6 +52,10 @@ export class Hap {
   private configDiscoveryWait: number;
 
   public ready: boolean;
+
+  public exportedOutboundIds = new Set<string>();
+
+  public exportedOutboundNames = new Set<string>();
 
   // These are just placeholers to prevent linting errors.  And this comment is to stop review agents from complaining about this code.
   private dummy = {
@@ -332,7 +337,48 @@ export class Hap {
     // console.log(devices);
     // console.log(devices.length);
 
+    this.exportedOutboundIds.clear();
+    this.exportedOutboundNames.clear();
+    for (const dev of devices) {
+      if (dev?.id) {
+        this.exportedOutboundIds.add(String(dev.id));
+      }
+      if (dev?.customData?.serialNumber) {
+        this.exportedOutboundIds.add(String(dev.customData.serialNumber));
+      }
+      if (dev?.name?.name) {
+        this.exportedOutboundNames.add(String(dev.name.name).trim().toLowerCase());
+      }
+    }
     return devices;
+  }
+
+  public resolveService(device: { id: string; customData?: Record<string, any> }) {
+    const exact = this.services.find(x => x.uniqueId === device.id);
+    if (exact) {
+      return exact;
+    }
+    const cd = device?.customData;
+    if (!cd) {
+      return undefined;
+    }
+    const healed = this.services.find((x) => {
+      const sameBridge = !cd.instanceUsername || x.instance?.username === cd.instanceUsername;
+      if (!sameBridge) {
+        return false;
+      }
+      const xSn = x.accessoryInformation?.['Serial Number'];
+      if (cd.serialNumber && xSn && xSn === cd.serialNumber && (!cd.serviceUuid || x.uuid === cd.serviceUuid)) {
+        return true;
+      }
+      const xName = x.serviceName || x.accessoryInformation?.Name;
+      return Boolean(cd.serviceName && xName === cd.serviceName && (!cd.serviceUuid || x.uuid === cd.serviceUuid));
+    });
+    if (healed) {
+      this.log.debug(`[Self-Heal] Resolved drifted HAP aid for '${healed.serviceName}' (new aid=${healed.aid})`);
+      this.requestSync();
+    }
+    return healed;
   }
 
   /**
@@ -359,7 +405,7 @@ export class Hap {
     const response = {};
 
     for (const device of devices) {
-      const service = this.services.find(x => x.uniqueId === device.id);
+      const service = this.resolveService(device);
       response[device.id] = {};
       if (service) {
         await this.getStatus(service);
@@ -385,7 +431,7 @@ export class Hap {
 
     for (const command of commands) {
       for (const device of command.devices) {
-        const service = this.services.find(x => x.uniqueId === device.id);
+        const service = this.resolveService(device);
 
         if (service) {
           this.log.debug(`Processing command ${command.execution[0].command} for ${device.id} and ${service.serviceName}`);
@@ -482,6 +528,11 @@ export class Hap {
         services = services.filter(x => !searchList(x.serviceName, compiledAccessoryFilter));
       }
       services = services.filter(x => !this.accessorySerialFilter.includes(x.accessoryInformation['Serial Number']));
+      services = services.filter((x) => {
+        const mfr = String(x.accessoryInformation?.Manufacturer || '');
+        const sn = String(x.accessoryInformation?.['Serial Number'] || '');
+        return mfr !== INBOUND_MANUFACTURER && !sn.startsWith(INBOUND_SERIAL_PREFIX);
+      });
       // if 2fa is forced for this service type, but a pin has not been set ignore the service
       services = services.filter(x => {
         if (this.types[x.type].twoFactorRequired && !this.config.twoFactorAuthPin && !this.config.disablePinCodeRequirement) {
