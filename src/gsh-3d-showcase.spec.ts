@@ -13,27 +13,34 @@ describe('Gsh3DShowcasePlatform (Isolated Child-Bridge 25-Type Sandbox)', () => 
       return ch;
     };
     const mockSvc = () => ({
-      setCharacteristic: vi.fn(function (this: any) {
-        return this;
-      }),
-      updateCharacteristic: vi.fn(function (this: any) {
-        return this;
-      }),
+      setCharacteristic: vi.fn().mockReturnThis(),
+      updateCharacteristic: vi.fn().mockReturnThis(),
       getCharacteristic: vi.fn(() => mockChar()),
     });
+
+    class MockPlatformAccessory {
+      public displayName: string;
+      public UUID: string;
+      public getService = vi.fn(() => mockSvc());
+      public addService = vi.fn(() => mockSvc());
+
+      constructor(name: string, uuid: string) {
+        this.displayName = name;
+        this.UUID = uuid;
+      }
+    }
+
     const mockApi: any = {
       on: vi.fn(),
       registerPlatformAccessories: vi.fn((_p, _pl, list) => registered.push(...list)),
-      platformAccessory: vi.fn((name, uuid) => ({
-        displayName: name,
-        UUID: uuid,
-        getService: vi.fn(() => mockSvc()),
-        addService: vi.fn(() => mockSvc()),
-      })),
+      platformAccessory: MockPlatformAccessory,
       hap: {
         uuid: { generate: (s: string) => `uuid-${s}` },
         Service: new Proxy({}, { get: (_, k) => k }),
-        Characteristic: new Proxy({ ValveType: { IRRIGATION: 1, WATER_FAUCET: 3 } }, { get: (t: any, k: string) => (k in t ? t[k] : k) }),
+        Characteristic: new Proxy(
+          { ValveType: { IRRIGATION: 1, WATER_FAUCET: 3 } },
+          { get: (t: any, k: string) => (k in t ? t[k] : k) },
+        ),
       },
     };
 
