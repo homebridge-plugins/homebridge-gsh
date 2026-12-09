@@ -255,6 +255,11 @@ export class DuplexMappingComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
+  open3dSandbox(): void {
+    const host = window.location?.hostname || 'localhost';
+    window.open(`http://${host}:8590`, '_blank', 'noopener');
+  }
+
   toggleAdvancedSchema(): void {
     this.schemaVisible = !this.schemaVisible;
     if (this.schemaVisible) {

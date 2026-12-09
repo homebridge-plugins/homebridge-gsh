@@ -560,7 +560,13 @@ export class Hap {
       services = services.filter((x) => {
         const mfr = String(x.accessoryInformation?.Manufacturer || '');
         const sn = String(x.accessoryInformation?.['Serial Number'] || '');
-        return mfr !== INBOUND_MANUFACTURER && !sn.startsWith(INBOUND_SERIAL_PREFIX);
+        if (mfr === INBOUND_MANUFACTURER || sn.startsWith(INBOUND_SERIAL_PREFIX)) {
+          return false;
+        }
+        if (!this.config.exportSandboxToCloud && (mfr === 'VirtualSmartWorld 3D Twin' || sn.startsWith('TWIN-'))) {
+          return false;
+        }
+        return true;
       });
       // if 2fa is forced for this service type, but a pin has not been set ignore the service
       services = services.filter(x => {

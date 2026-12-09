@@ -45,6 +45,7 @@ export interface PluginConfig extends PlatformConfig {
   discoveryWait?: number;
   instanceDenylist?: Array<string>;
   inbound?: boolean;
+  exportSandboxToCloud?: boolean;
   inboundPollSec?: number;
   inboundWebhookPort?: number;
   inboundWebhookSecret?: string;
