@@ -12,6 +12,7 @@ import { Door } from './types/door.js';
 
 import type { API } from 'homebridge';
 import { createHash } from 'node:crypto';
+import { AirPurifier } from './types/air-purifier.js';
 import { Battery } from './types/battery-status.js';
 import { CarbonMonoxideSensor } from './types/carbon-monoxide-sensor.js';
 import { ContactSensor } from './types/contact-sensor.js';
@@ -19,7 +20,9 @@ import { Doorbell } from './types/doorbell.js';
 import { Fan, Fanv2 } from './types/fan.js';
 import { GarageDoorOpener } from './types/garage-door-opener.js';
 import { HeaterCooler } from './types/heater-cooler.js';
+import { HumidifierDehumidifier } from './types/humidifier-dehumidifier.js';
 import { HumiditySensor } from './types/humidity-sensor.js';
+import { LeakSensor } from './types/leak-sensor.js';
 import { Lightbulb } from './types/lightbulb.js';
 import { LockMechanism } from './types/lock-mechanism.js';
 import { MotionSensor } from './types/motion-sensor.js';
@@ -32,6 +35,7 @@ import { Television } from './types/television.js';
 import { TemperatureSensor } from './types/temperature-sensor.js';
 import { Thermostat } from './types/thermostat.js';
 import { WindowCovering } from './types/window-covering.js';
+import { Valve } from './types/valve.js';
 import { Window } from './types/window.js';
 
 export class Hap {
@@ -91,6 +95,10 @@ export class Hap {
     OccupancySensor: new OccupancySensor(),
     MotionSensor: new MotionSensor(),
     Battery: new Battery(),
+    AirPurifier: new AirPurifier(),
+    HumidifierDehumidifier: new HumidifierDehumidifier(),
+    LeakSensor: new LeakSensor(),
+    Valve: new Valve(),
   };
 
   sensorServices = [

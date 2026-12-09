@@ -31,3 +31,10 @@ Running separate outbound and inbound bridges normally risks infinite discovery 
    - Discovers and two-way syncs Nest Thermostats (`Service.Thermostat`) via standard Google OAuth2 credentials (`sdmProjectId`, `googleClientId`, `googleClientSecret`, `googleRefreshToken`).
 3. **Local Inbound Webhook & Declarative Device Bridge (`inboundWebhookPort` / `inboundDevices`):**
    - Maps `LIGHT` (`Service.Lightbulb`), `THERMOSTAT` (`Service.Thermostat`), `FAN` / `AIRPURIFIER` (`Service.Fanv2` with discrete `minStep` speed detents), `SWITCH` (`Service.Switch`), and `OUTLET` (`Service.Outlet`) with optional `POST /gsh-inbound/sync` and `inboundExecuteWebhookUrl` integration.
+
+
+## Supported Inbound HomeKit Device Categories (21 Services)
+- **Lighting & Power:** `Lightbulb` (On/Bri/HSV/CCT + `AdaptiveLightingController`), `Switch`, `Outlet`, `Valve` (Irrigation/Sprinkler)
+- **Climate & Air:** `Thermostat` (Nest SDM & Works-with-Google), `AirPurifier` (native tile), `Fanv2` (discrete speed detents + `SwingMode`)
+- **Cameras & Entry:** `Doorbell` (HomePod chime + linked Motion/Presence + live Snapshot delegate), `CameraController` (Security Camera snapshots + Motion/Presence), `LockMechanism`, `WindowCovering` (Blinds/Shades), `GarageDoorOpener`, `SecuritySystem`
+- **Sensors & Safety:** `OccupancySensor` (Human Presence / Person / mmWave), `MotionSensor`, `ContactSensor`, `LeakSensor`, `SmokeSensor`, `CarbonMonoxideSensor`, `HumiditySensor`, `LightSensor` (Lux), `TemperatureSensor`, plus auto-attached `Battery` status.

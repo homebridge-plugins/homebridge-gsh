@@ -10,10 +10,41 @@ import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 export const INBOUND_MANUFACTURER = 'homebridge-gsh-inbound';
 export const INBOUND_SERIAL_PREFIX = 'GSH-IN-';
 
+const FALLBACK_SNAPSHOT_JPG = Buffer.from(
+  '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////'
+  + '////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAA'
+  + 'AAAAAAAAAAAAAP/aAAgBAQABPxA=',
+  'base64',
+);
+
+export type InboundDeviceCategory =
+  | 'LIGHT'
+  | 'THERMOSTAT'
+  | 'AIR_PURIFIER'
+  | 'FAN'
+  | 'SWITCH'
+  | 'OUTLET'
+  | 'DOORBELL'
+  | 'CAMERA'
+  | 'OCCUPANCY_SENSOR'
+  | 'MOTION_SENSOR'
+  | 'CONTACT_SENSOR'
+  | 'LOCK'
+  | 'BLINDS'
+  | 'GARAGE'
+  | 'SECURITY_SYSTEM'
+  | 'VALVE'
+  | 'LEAK_SENSOR'
+  | 'SMOKE_SENSOR'
+  | 'CO_SENSOR'
+  | 'HUMIDITY_SENSOR'
+  | 'LIGHT_SENSOR'
+  | 'TEMP_SENSOR';
+
 export interface NormalizedInboundDevice {
   id: string;
   name: string;
-  category: 'LIGHT' | 'THERMOSTAT' | 'FAN' | 'SWITCH' | 'OUTLET';
+  category: InboundDeviceCategory;
   manufacturer: string;
   model: string;
   source: 'sdm' | 'webhook' | 'config';
@@ -26,6 +57,9 @@ export interface NormalizedInboundDevice {
     fanSpeedSteps?: number;
     fanSwing?: boolean;
     thermostatModes?: string[];
+    hasMotion?: boolean;
+    hasPresence?: boolean;
+    hasBattery?: boolean;
   };
   state: {
     on?: boolean;
@@ -39,6 +73,21 @@ export interface NormalizedInboundDevice {
     fanSpeedPct?: number;
     fanSwing?: boolean;
     outletInUse?: boolean;
+    locked?: boolean;
+    jammed?: boolean;
+    openPercent?: number;
+    armedState?: 'STAY' | 'AWAY' | 'NIGHT' | 'DISARMED';
+    motionDetected?: boolean;
+    occupancyDetected?: boolean;
+    contactOpen?: boolean;
+    leakDetected?: boolean;
+    smokeDetected?: boolean;
+    coDetected?: boolean;
+    humidityPct?: number;
+    lux?: number;
+    batteryPct?: number;
+    snapshotUrl?: string;
+    doorbellChimeSeq?: number;
   };
 }
 
@@ -393,6 +442,42 @@ export class GshInboundManager {
             thermostatMode: (['OFF', 'HEAT', 'COOL', 'HEATCOOL'].includes(modeRaw) ? modeRaw : 'OFF') as any,
           },
         });
+      } else if (rawType.includes('DOORBELL') || traits['sdm.devices.traits.DoorbellChime']) {
+        list.push({
+          id: `sdm:${shortId}`,
+          name: customName,
+          category: 'DOORBELL',
+          manufacturer: 'Google Nest',
+          model: 'Nest Doorbell',
+          source: 'sdm',
+          sdmResourceName: resourceName,
+          capabilities: {
+            hasMotion: Boolean(traits['sdm.devices.traits.CameraMotion']),
+            hasPresence: Boolean(traits['sdm.devices.traits.CameraPerson']),
+          },
+          state: {
+            motionDetected: false,
+            occupancyDetected: false,
+          },
+        });
+      } else if (rawType.includes('CAMERA') || traits['sdm.devices.traits.CameraLiveStream']) {
+        list.push({
+          id: `sdm:${shortId}`,
+          name: customName,
+          category: 'CAMERA',
+          manufacturer: 'Google Nest',
+          model: 'Nest Cam',
+          source: 'sdm',
+          sdmResourceName: resourceName,
+          capabilities: {
+            hasMotion: Boolean(traits['sdm.devices.traits.CameraMotion']),
+            hasPresence: Boolean(traits['sdm.devices.traits.CameraPerson']),
+          },
+          state: {
+            motionDetected: false,
+            occupancyDetected: false,
+          },
+        });
       }
     }
 
@@ -402,12 +487,46 @@ export class GshInboundManager {
   private normalizeSeedDevice(seed: InboundDeviceSeed, source: 'config' | 'webhook'): NormalizedInboundDevice {
     const rawType = String(seed.type || 'SWITCH').toUpperCase().replace(/^ACTION\.DEVICES\.TYPES\./, '');
     let category: NormalizedInboundDevice['category'] = 'SWITCH';
-    if (rawType.includes('LIGHT')) {
+    if (rawType.includes('DOORBELL')) {
+      category = 'DOORBELL';
+    } else if (rawType.includes('CAMERA')) {
+      category = 'CAMERA';
+    } else if (rawType.includes('LOCK')) {
+      category = 'LOCK';
+    } else if (rawType.includes('BLIND') || rawType.includes('CURTAIN') || rawType.includes('SHUTTER') || rawType.includes('AWNING')) {
+      category = 'BLINDS';
+    } else if (rawType.includes('GARAGE') || rawType.includes('GATE')) {
+      category = 'GARAGE';
+    } else if (rawType.includes('SECURITY')) {
+      category = 'SECURITY_SYSTEM';
+    } else if (rawType.includes('PURIFIER')) {
+      category = 'AIR_PURIFIER';
+    } else if (rawType.includes('FAN')) {
+      category = 'FAN';
+    } else if (rawType.includes('VALVE') || rawType.includes('SPRINKLER') || rawType.includes('FAUCET')) {
+      category = 'VALVE';
+    } else if (rawType.includes('LIGHT')) {
       category = 'LIGHT';
     } else if (rawType.includes('THERMOSTAT') || rawType.includes('AC_UNIT')) {
       category = 'THERMOSTAT';
-    } else if (rawType.includes('FAN') || rawType.includes('PURIFIER')) {
-      category = 'FAN';
+    } else if (rawType.includes('OCCUPANCY') || rawType.includes('PRESENCE')) {
+      category = 'OCCUPANCY_SENSOR';
+    } else if (rawType.includes('MOTION')) {
+      category = 'MOTION_SENSOR';
+    } else if (rawType.includes('CONTACT')) {
+      category = 'CONTACT_SENSOR';
+    } else if (rawType.includes('LEAK') || rawType.includes('WATER')) {
+      category = 'LEAK_SENSOR';
+    } else if (rawType.includes('SMOKE') || rawType.includes('FIRE')) {
+      category = 'SMOKE_SENSOR';
+    } else if (rawType.includes('CARBON_MONOXIDE') || rawType === 'CO_SENSOR') {
+      category = 'CO_SENSOR';
+    } else if (rawType.includes('HUMIDITY')) {
+      category = 'HUMIDITY_SENSOR';
+    } else if (rawType.includes('LIGHT_SENSOR') || rawType.includes('ILLUMINANCE')) {
+      category = 'LIGHT_SENSOR';
+    } else if (rawType.includes('TEMP_SENSOR') || (rawType === 'SENSOR' && seed.state?.currentTempC !== undefined)) {
+      category = 'TEMP_SENSOR';
     } else if (rawType.includes('OUTLET') || rawType.includes('PLUG')) {
       category = 'OUTLET';
     }
@@ -430,6 +549,9 @@ export class GshInboundManager {
         colorTemp: category === 'LIGHT' && (Boolean(seed.attributes?.colorTemperatureRange) || st.colorTempK !== undefined),
         fanSpeedSteps: Number(seed.attributes?.maxFanSpeedSteps) || undefined,
         fanSwing: traits.some((t) => t.includes('swing') || t.includes('toggles')) || st.fanSwing !== undefined,
+        hasMotion: traits.some((t) => t.includes('motion')) || st.motionDetected !== undefined,
+        hasPresence: traits.some((t) => t.includes('occupancy') || t.includes('person')) || st.occupancyDetected !== undefined,
+        hasBattery: traits.some((t) => t.includes('energystorage')) || typeof st.batteryPct === 'number',
       },
       state: {
         on: st.on !== undefined ? Boolean(st.on) : (existing?.state.on ?? false),
@@ -447,6 +569,21 @@ export class GshInboundManager {
         fanSpeedPct: typeof st.fanSpeedPct === 'number' ? st.fanSpeedPct : (existing?.state.fanSpeedPct ?? 100),
         fanSwing: st.fanSwing !== undefined ? Boolean(st.fanSwing) : (existing?.state.fanSwing ?? false),
         outletInUse: st.outletInUse !== undefined ? Boolean(st.outletInUse) : Boolean(st.on),
+        locked: st.isLocked !== undefined ? Boolean(st.isLocked) : (st.locked !== undefined ? Boolean(st.locked) : (existing?.state.locked ?? true)),
+        jammed: Boolean(st.isJammed ?? existing?.state.jammed ?? false),
+        openPercent: typeof st.openPercent === 'number' ? st.openPercent : (existing?.state.openPercent ?? 0),
+        armedState: (st.armedState || existing?.state.armedState || 'DISARMED') as any,
+        motionDetected: st.motionDetected !== undefined ? Boolean(st.motionDetected) : (existing?.state.motionDetected ?? false),
+        occupancyDetected: st.occupancyDetected !== undefined ? Boolean(st.occupancyDetected) : (existing?.state.occupancyDetected ?? false),
+        contactOpen: st.contactOpen !== undefined ? Boolean(st.contactOpen) : (st.openPercent !== undefined ? Number(st.openPercent) > 0 : false),
+        leakDetected: Boolean(st.leakDetected ?? existing?.state.leakDetected ?? false),
+        smokeDetected: Boolean(st.smokeDetected ?? existing?.state.smokeDetected ?? false),
+        coDetected: Boolean(st.coDetected ?? existing?.state.coDetected ?? false),
+        humidityPct: typeof st.humidityAmbientPercent === 'number' ? st.humidityAmbientPercent : (typeof st.humidityPct === 'number' ? st.humidityPct : 50),
+        lux: typeof st.lux === 'number' ? st.lux : (existing?.state.lux ?? 100),
+        batteryPct: typeof st.batteryPct === 'number' ? st.batteryPct : (existing?.state.batteryPct ?? 100),
+        snapshotUrl: st.snapshotUrl || existing?.state.snapshotUrl,
+        doorbellChimeSeq: typeof st.doorbellChimeSeq === 'number' ? st.doorbellChimeSeq : existing?.state.doorbellChimeSeq,
       },
     };
   }
@@ -633,6 +770,181 @@ export class GshInboundManager {
           });
         });
       }
+    } else if (dev.category === 'AIR_PURIFIER') {
+      svc = accessory.getService(Svc.AirPurifier) || accessory.addService(Svc.AirPurifier, dev.name);
+      svc.updateCharacteristic(Char.Active, dev.state.on ? Char.Active.ACTIVE : Char.Active.INACTIVE);
+      svc.updateCharacteristic(
+        Char.CurrentAirPurifierState,
+        dev.state.on ? Char.CurrentAirPurifierState.PURIFYING_AIR : Char.CurrentAirPurifierState.INACTIVE,
+      );
+      this.bindSetter(svc, Char.Active, async (val) => {
+        dev.state.on = Number(val) === Char.Active.ACTIVE;
+        await this.dispatchCommand(dev, 'action.devices.commands.OnOff', { on: dev.state.on });
+      });
+      if (dev.capabilities.fanSpeedSteps) {
+        svc.updateCharacteristic(Char.RotationSpeed, dev.state.fanSpeedPct ?? 100);
+        this.bindSetter(svc, Char.RotationSpeed, async (val) => {
+          dev.state.fanSpeedPct = Number(val);
+          await this.dispatchCommand(dev, 'action.devices.commands.SetFanSpeed', { fanSpeedPercent: dev.state.fanSpeedPct });
+        });
+      }
+    } else if (dev.category === 'DOORBELL' || dev.category === 'CAMERA') {
+      if (dev.category === 'DOORBELL') {
+        svc = accessory.getService(Svc.Doorbell) || accessory.addService(Svc.Doorbell, dev.name);
+        if (dev.state.doorbellChimeSeq && (accessory as any)._lastChimeSeq !== dev.state.doorbellChimeSeq) {
+          if ((accessory as any)._lastChimeSeq !== undefined) {
+            svc.updateCharacteristic(Char.ProgrammableSwitchEvent, Char.ProgrammableSwitchEvent.SINGLE_PRESS);
+          }
+          (accessory as any)._lastChimeSeq = dev.state.doorbellChimeSeq;
+        }
+      } else {
+        svc = accessory.getService(Svc.MotionSensor) || accessory.addService(Svc.MotionSensor, dev.name);
+        svc.updateCharacteristic(Char.MotionDetected, Boolean(dev.state.motionDetected));
+      }
+      if (dev.capabilities.hasMotion && dev.category === 'DOORBELL') {
+        const mSvc = accessory.getService(Svc.MotionSensor) || accessory.addService(Svc.MotionSensor, `${dev.name} Motion`);
+        mSvc.updateCharacteristic(Char.MotionDetected, Boolean(dev.state.motionDetected));
+      }
+      if (dev.capabilities.hasPresence) {
+        const oSvc = accessory.getService(Svc.OccupancySensor) || accessory.addService(Svc.OccupancySensor, `${dev.name} Presence`);
+        oSvc.updateCharacteristic(
+          Char.OccupancyDetected,
+          dev.state.occupancyDetected ? Char.OccupancyDetected.OCCUPANCY_DETECTED : Char.OccupancyDetected.OCCUPANCY_NOT_DETECTED,
+        );
+      }
+      if ((this.api.hap as any).CameraController && !(accessory as any)._gshCamCtrl) {
+        try {
+          const camCtrl = new (this.api.hap as any).CameraController({
+            cameraStreamCount: 2,
+            delegate: {
+              handleSnapshotRequest: async (_req: any, cb: (err?: Error, buf?: Buffer) => void) => {
+                if (dev.state.snapshotUrl) {
+                  try {
+                    const r = await fetch(dev.state.snapshotUrl);
+                    if (r.ok) {
+                      cb(undefined, Buffer.from(await r.arrayBuffer()));
+                      return;
+                    }
+                  } catch {
+                    // Fallback to placeholder JPEG
+                  }
+                }
+                cb(undefined, FALLBACK_SNAPSHOT_JPG);
+              },
+              prepareStream: (_req: any, cb: (err?: Error) => void) => cb(new Error('Snapshot-only delegate')),
+              handleStreamRequest: () => {},
+            },
+            streamingOptions: {
+              supportedCryptoSuites: [0],
+              video: { resolutions: [[1280, 720, 15]], codec: { profiles: [0], levels: [0] } },
+            },
+          });
+          (accessory as any).configureController?.(camCtrl);
+          (accessory as any)._gshCamCtrl = camCtrl;
+        } catch {
+          // Safe fallback under unit test mocks
+        }
+      }
+    } else if (dev.category === 'LOCK') {
+      svc = accessory.getService(Svc.LockMechanism) || accessory.addService(Svc.LockMechanism, dev.name);
+      const curLock = dev.state.jammed
+        ? Char.LockCurrentState.JAMMED
+        : (dev.state.locked ? Char.LockCurrentState.SECURED : Char.LockCurrentState.UNSECURED);
+      svc.updateCharacteristic(Char.LockCurrentState, curLock);
+      svc.updateCharacteristic(Char.LockTargetState, dev.state.locked ? Char.LockTargetState.SECURED : Char.LockTargetState.UNSECURED);
+      this.bindSetter(svc, Char.LockTargetState, async (val) => {
+        dev.state.locked = Number(val) === Char.LockTargetState.SECURED;
+        svc.updateCharacteristic(Char.LockCurrentState, dev.state.locked ? Char.LockCurrentState.SECURED : Char.LockCurrentState.UNSECURED);
+        await this.dispatchCommand(dev, 'action.devices.commands.LockUnlock', { lock: dev.state.locked });
+      });
+    } else if (dev.category === 'BLINDS') {
+      svc = accessory.getService(Svc.WindowCovering) || accessory.addService(Svc.WindowCovering, dev.name);
+      const pct = Math.max(0, Math.min(100, Math.round(dev.state.openPercent ?? 0)));
+      svc.updateCharacteristic(Char.CurrentPosition, pct);
+      svc.updateCharacteristic(Char.TargetPosition, pct);
+      svc.updateCharacteristic(Char.PositionState, Char.PositionState.STOPPED);
+      this.bindSetter(svc, Char.TargetPosition, async (val) => {
+        dev.state.openPercent = Math.max(0, Math.min(100, Math.round(Number(val))));
+        svc.updateCharacteristic(Char.CurrentPosition, dev.state.openPercent);
+        await this.dispatchCommand(dev, 'action.devices.commands.OpenClose', { openPercent: dev.state.openPercent });
+      });
+    } else if (dev.category === 'GARAGE') {
+      svc = accessory.getService(Svc.GarageDoorOpener) || accessory.addService(Svc.GarageDoorOpener, dev.name);
+      const isOpen = (dev.state.openPercent ?? 0) > 0;
+      svc.updateCharacteristic(Char.CurrentDoorState, isOpen ? Char.CurrentDoorState.OPEN : Char.CurrentDoorState.CLOSED);
+      svc.updateCharacteristic(Char.TargetDoorState, isOpen ? Char.TargetDoorState.OPEN : Char.TargetDoorState.CLOSED);
+      this.bindSetter(svc, Char.TargetDoorState, async (val) => {
+        const wantOpen = Number(val) === Char.TargetDoorState.OPEN;
+        dev.state.openPercent = wantOpen ? 100 : 0;
+        svc.updateCharacteristic(Char.CurrentDoorState, wantOpen ? Char.CurrentDoorState.OPEN : Char.CurrentDoorState.CLOSED);
+        await this.dispatchCommand(dev, 'action.devices.commands.OpenClose', { openPercent: dev.state.openPercent });
+      });
+    } else if (dev.category === 'SECURITY_SYSTEM') {
+      svc = accessory.getService(Svc.SecuritySystem) || accessory.addService(Svc.SecuritySystem, dev.name);
+      const st = dev.state.armedState === 'STAY' ? Char.SecuritySystemCurrentState.STAY_ARM
+        : dev.state.armedState === 'AWAY' ? Char.SecuritySystemCurrentState.AWAY_ARM
+          : dev.state.armedState === 'NIGHT' ? Char.SecuritySystemCurrentState.NIGHT_ARM
+            : Char.SecuritySystemCurrentState.DISARMED;
+      svc.updateCharacteristic(Char.SecuritySystemCurrentState, st);
+      this.bindSetter(svc, Char.SecuritySystemTargetState, async (val) => {
+        const arm = Number(val) !== Char.SecuritySystemTargetState.DISARM;
+        dev.state.armedState = Number(val) === Char.SecuritySystemTargetState.STAY_ARM ? 'STAY'
+          : Number(val) === Char.SecuritySystemTargetState.AWAY_ARM ? 'AWAY'
+            : Number(val) === Char.SecuritySystemTargetState.NIGHT_ARM ? 'NIGHT' : 'DISARMED';
+        await this.dispatchCommand(dev, 'action.devices.commands.ArmDisarm', { arm });
+      });
+    } else if (dev.category === 'VALVE') {
+      svc = accessory.getService(Svc.Valve) || accessory.addService(Svc.Valve, dev.name);
+      svc.updateCharacteristic(Char.ValveType, Char.ValveType.IRRIGATION);
+      svc.updateCharacteristic(Char.Active, dev.state.on ? Char.Active.ACTIVE : Char.Active.INACTIVE);
+      svc.updateCharacteristic(Char.InUse, dev.state.on ? Char.InUse.IN_USE : Char.InUse.NOT_IN_USE);
+      this.bindSetter(svc, Char.Active, async (val) => {
+        dev.state.on = Number(val) === Char.Active.ACTIVE;
+        svc.updateCharacteristic(Char.InUse, dev.state.on ? Char.InUse.IN_USE : Char.InUse.NOT_IN_USE);
+        await this.dispatchCommand(dev, 'action.devices.commands.StartStop', { start: dev.state.on });
+      });
+    } else if (dev.category === 'OCCUPANCY_SENSOR') {
+      svc = accessory.getService(Svc.OccupancySensor) || accessory.addService(Svc.OccupancySensor, dev.name);
+      svc.updateCharacteristic(
+        Char.OccupancyDetected,
+        dev.state.occupancyDetected ? Char.OccupancyDetected.OCCUPANCY_DETECTED : Char.OccupancyDetected.OCCUPANCY_NOT_DETECTED,
+      );
+    } else if (dev.category === 'MOTION_SENSOR') {
+      svc = accessory.getService(Svc.MotionSensor) || accessory.addService(Svc.MotionSensor, dev.name);
+      svc.updateCharacteristic(Char.MotionDetected, Boolean(dev.state.motionDetected));
+    } else if (dev.category === 'CONTACT_SENSOR') {
+      svc = accessory.getService(Svc.ContactSensor) || accessory.addService(Svc.ContactSensor, dev.name);
+      svc.updateCharacteristic(
+        Char.ContactSensorState,
+        dev.state.contactOpen ? Char.ContactSensorState.CONTACT_NOT_DETECTED : Char.ContactSensorState.CONTACT_DETECTED,
+      );
+    } else if (dev.category === 'LEAK_SENSOR') {
+      svc = accessory.getService(Svc.LeakSensor) || accessory.addService(Svc.LeakSensor, dev.name);
+      svc.updateCharacteristic(
+        Char.LeakDetected,
+        dev.state.leakDetected ? Char.LeakDetected.LEAK_DETECTED : Char.LeakDetected.LEAK_NOT_DETECTED,
+      );
+    } else if (dev.category === 'SMOKE_SENSOR') {
+      svc = accessory.getService(Svc.SmokeSensor) || accessory.addService(Svc.SmokeSensor, dev.name);
+      svc.updateCharacteristic(
+        Char.SmokeDetected,
+        dev.state.smokeDetected ? Char.SmokeDetected.SMOKE_DETECTED : Char.SmokeDetected.SMOKE_NOT_DETECTED,
+      );
+    } else if (dev.category === 'CO_SENSOR') {
+      svc = accessory.getService(Svc.CarbonMonoxideSensor) || accessory.addService(Svc.CarbonMonoxideSensor, dev.name);
+      svc.updateCharacteristic(
+        Char.CarbonMonoxideDetected,
+        dev.state.coDetected ? Char.CarbonMonoxideDetected.CO_LEVELS_ABNORMAL : Char.CarbonMonoxideDetected.CO_LEVELS_NORMAL,
+      );
+    } else if (dev.category === 'HUMIDITY_SENSOR') {
+      svc = accessory.getService(Svc.HumiditySensor) || accessory.addService(Svc.HumiditySensor, dev.name);
+      svc.updateCharacteristic(Char.CurrentRelativeHumidity, dev.state.humidityPct ?? 50);
+    } else if (dev.category === 'LIGHT_SENSOR') {
+      svc = accessory.getService(Svc.LightSensor) || accessory.addService(Svc.LightSensor, dev.name);
+      svc.updateCharacteristic(Char.CurrentAmbientLightLevel, Math.max(0.0001, dev.state.lux ?? 100));
+    } else if (dev.category === 'TEMP_SENSOR') {
+      svc = accessory.getService(Svc.TemperatureSensor) || accessory.addService(Svc.TemperatureSensor, dev.name);
+      svc.updateCharacteristic(Char.CurrentTemperature, dev.state.currentTempC ?? 21);
     } else if (dev.category === 'OUTLET') {
       svc = accessory.getService(Svc.Outlet) || accessory.addService(Svc.Outlet, dev.name);
       svc.updateCharacteristic(Char.On, Boolean(dev.state.on));
@@ -650,6 +962,16 @@ export class GshInboundManager {
         dev.state.on = Boolean(val);
         await this.dispatchCommand(dev, 'action.devices.commands.OnOff', { on: dev.state.on });
       });
+    }
+
+    if (dev.capabilities.hasBattery && Svc.Battery) {
+      const bSvc = accessory.getService(Svc.Battery) || accessory.addService(Svc.Battery, `${dev.name} Battery`);
+      const pct = Math.max(0, Math.min(100, Math.round(dev.state.batteryPct ?? 100)));
+      bSvc.updateCharacteristic(Char.BatteryLevel, pct);
+      bSvc.updateCharacteristic(
+        Char.StatusLowBattery,
+        pct <= 20 ? Char.StatusLowBattery.BATTERY_LEVEL_LOW : Char.StatusLowBattery.BATTERY_LEVEL_NORMAL,
+      );
     }
   }
 
