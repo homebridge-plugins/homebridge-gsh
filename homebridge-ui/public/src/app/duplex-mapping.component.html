@@ -69,7 +69,7 @@
     <button type="button" class="tab-pill" [class.active]="activeTab === 'rosetta'" (click)="activeTab = 'rosetta'">
       25-Type Matrix
     </button>
-    <button type="button" class="tab-pill" style="border-color:#4285f4;color:#4285f4;" (click)="open3dSandbox()">3D Sandbox (:8590)</button>
+    <button type="button" class="tab-pill" style="border-color:#4285f4;color:#4285f4;" (click)="open3dSandbox()">{{ sandboxEnabled ? ("Open 3D Sandbox (:" + sandboxPort + ")") : "+ Enable 3D Sandbox" }}</button>
     <button type="button" class="tab-pill tab-adv" (click)="toggleAdvancedSchema()">
       {{ schemaVisible ? 'Hide Advanced' : 'Advanced & PIN Settings' }}
     </button>

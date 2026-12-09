@@ -145,6 +145,8 @@ export class DuplexMappingComponent implements OnInit {
   public schemaVisible = false;
   public outboundCount = 0;
   public sdmLinked = false;
+  public sandboxEnabled = false;
+  public sandboxPort = 8590;
   public inboundDevices: GshUiInboundDevice[] = [];
   public outboundDevices: GshUiOutboundDevice[] = [];
 
@@ -192,6 +194,8 @@ export class DuplexMappingComponent implements OnInit {
       const res: any = await window.homebridge.request('/duplex-inventory');
       if (res) {
         this.sdmLinked = Boolean(res.sdmLinked);
+        this.sandboxEnabled = Boolean(res.sandbox?.enabled);
+        this.sandboxPort = Number(res.sandbox?.port) || 8590;
         this.outboundDevices = Array.isArray(res.outbound) ? res.outbound : [];
         this.inboundDevices = Array.isArray(res.inbound) ? res.inbound : [];
         this.outboundCount = Number(res.outboundCount) || this.outboundDevices.length;
@@ -255,9 +259,17 @@ export class DuplexMappingComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
-  open3dSandbox(): void {
+  async open3dSandbox(): Promise<void> {
+    if (!this.sandboxEnabled) {
+      const res: any = await window.homebridge.request('/toggle-3d-sandbox', { enable: true });
+      this.sandboxEnabled = Boolean(res?.enabled);
+      this.sandboxPort = Number(res?.port) || 8590;
+      window.homebridge.toast.success('Enabled isolated Gsh3DShowcase Child Bridge! Restart Homebridge once to launch :8590.');
+      this.cdr.markForCheck();
+      return;
+    }
     const host = window.location?.hostname || 'localhost';
-    window.open(`http://${host}:8590`, '_blank', 'noopener');
+    window.open(`http://${host}:${this.sandboxPort}`, '_blank', 'noopener');
   }
 
   toggleAdvancedSchema(): void {
