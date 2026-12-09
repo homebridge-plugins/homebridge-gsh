@@ -57,6 +57,8 @@ export const DEFAULT_GSH_25_DEVICES: GshShowcaseDevice[] = [
     hapService: 'Door', open: false, position: 0, pos3d: [0.6, 1.2, 0.2] },
   { id: 'gsh_garage', name: 'GSH Garage Door', room: 'Garage', kind: 'garage',
     hapService: 'GarageDoorOpener', open: false, position: 0, pos3d: [4.3, 1.6, 1.8] },
+  { id: 'gsh_gate', name: 'GSH Entrance Gate', room: 'Driveway', kind: 'gate',
+    hapService: 'GarageDoorOpener', hapNote: 'uses GarageDoorOpener', open: false, position: 0, pos3d: [4.3, 1.35, 9.5] },
   { id: 'gsh_front_lock', name: 'GSH Smart Deadbolt', room: 'Entrance', kind: 'lock',
     hapService: 'LockMechanism', locked: true, pos3d: [-0.2, 1.2, 1.8] },
   { id: 'gsh_security', name: 'GSH Security Panel', room: 'Whole Home', kind: 'security',
@@ -224,7 +226,7 @@ export class Gsh3DShowcasePlatform {
       svc.getCharacteristic(C.Active).onSet((v: any) => apply({ active: Boolean(v) }));
     } else if (dev.kind === 'blind' || dev.kind === 'window' || dev.kind === 'door') {
       svc.getCharacteristic(C.TargetPosition).onSet((v: any) => apply({ position: Number(v), open: Number(v) > 3 }));
-    } else if (dev.kind === 'garage') {
+    } else if ((dev.kind === 'garage' || dev.kind === 'gate')) {
       svc.getCharacteristic(C.TargetDoorState).onSet((v: any) => apply({ open: Number(v) === 0, position: Number(v) === 0 ? 100 : 0 }));
     } else if (dev.kind === 'lock') {
       svc.getCharacteristic(C.LockTargetState).onSet((v: any) => apply({ locked: Number(v) === 1 }));
@@ -280,7 +282,7 @@ export class Gsh3DShowcasePlatform {
       svc.updateCharacteristic(C.CurrentPosition, dev.position || 0);
       svc.updateCharacteristic(C.TargetPosition, dev.position || 0);
       svc.updateCharacteristic(C.PositionState, 2);
-    } else if (dev.kind === 'garage') {
+    } else if ((dev.kind === 'garage' || dev.kind === 'gate')) {
       svc.updateCharacteristic(C.CurrentDoorState, dev.open ? 0 : 1);
       svc.updateCharacteristic(C.TargetDoorState, dev.open ? 0 : 1);
     } else if (dev.kind === 'lock') {
