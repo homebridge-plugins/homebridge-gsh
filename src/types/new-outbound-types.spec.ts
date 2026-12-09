@@ -14,6 +14,7 @@ function makeService(type: string, serviceName: string, chars: Array<{ uuid: str
     humanType: type,
     serviceName,
     uniqueId: `uid-${type.toLowerCase()}`,
+    instance: { username: '11:22:33:44:55:66', ipAddress: '127.0.0.1', port: 51826 },
     accessoryInformation: {
       Manufacturer: 'Homebridge',
       Model: type,
