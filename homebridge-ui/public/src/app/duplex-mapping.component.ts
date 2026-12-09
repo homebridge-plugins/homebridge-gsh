@@ -24,6 +24,7 @@ export class DuplexMappingComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
 
   public activeTab: 'inbound' | 'rosetta' = 'inbound';
+  public schemaVisible = false;
   public outboundCount = 0;
   public sdmLinked = false;
   public inboundDevices: GshUiDevice[] = [];
@@ -95,6 +96,16 @@ export class DuplexMappingComponent implements OnInit {
       }
     } catch {
       // Backend server initializes on next plugin build/restart
+    }
+    this.cdr.markForCheck();
+  }
+
+  toggleAdvancedSchema(): void {
+    this.schemaVisible = !this.schemaVisible;
+    if (this.schemaVisible) {
+      window.homebridge.showSchemaForm();
+    } else {
+      window.homebridge.hideSchemaForm();
     }
     this.cdr.markForCheck();
   }

@@ -69,7 +69,7 @@ export class AppComponent implements OnInit, OnDestroy {
       };
     } else {
       this.pluginConfig = configBlocks[0];
-      window.homebridge.showSchemaForm();
+      window.homebridge.hideSchemaForm();
     }
 
     this.linkDomain = this.pluginConfig.betaServer
