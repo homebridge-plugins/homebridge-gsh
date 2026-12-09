@@ -47,20 +47,33 @@ interface GshUiOutboundDevice {
     .ico-flow { display: inline-block; animation: flowSlide 1.8s ease-in-out infinite; }
 
     .studio { border: 1px solid var(--bdr); border-radius: 12px; padding: 11px 13px; background: var(--bg-card); }
-    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 9px; border-bottom: 1px solid var(--bdr); }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; flex-wrap: wrap; padding-bottom: 9px; border-bottom: 1px solid var(--bdr);
+    }
     .brand-title { font-size: 15px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 7px; }
     .sub-line { font-size: 11.5px; opacity: 0.75; margin-top: 2px; }
 
     .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-    .status-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid rgba(48, 209, 88, 0.45); color: var(--ok); background: rgba(48, 209, 88, 0.12); }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; border: 1px solid rgba(48, 209, 88, 0.45);
+      color: var(--ok); background: rgba(48, 209, 88, 0.12);
+    }
 
     .mode-seg { display: inline-flex; border: 1px solid var(--bdr); border-radius: 8px; overflow: hidden; background: var(--bg-elev); }
-    .mode-btn { border: 0; background: transparent; color: inherit; padding: 5px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-transform: none; letter-spacing: normal; transition: all 0.15s; }
+    .mode-btn {
+      border: 0; background: transparent; color: inherit; padding: 5px 10px; font-size: 11.5px;
+      font-weight: 600; cursor: pointer; text-transform: none; letter-spacing: normal; transition: all 0.15s;
+    }
     .mode-btn.active-out { background: var(--acc); color: #fff; }
     .mode-btn.active-dup { background: var(--ok); color: #fff; }
 
     .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 9px 0; }
-    .kpi { border: 1px solid var(--bdr); border-radius: 9px; padding: 6px 10px; background: var(--bg-elev); display: flex; align-items: center; justify-content: space-between; }
+    .kpi {
+      border: 1px solid var(--bdr); border-radius: 9px; padding: 6px 10px;
+      background: var(--bg-elev); display: flex; align-items: center; justify-content: space-between;
+    }
     .kpi-num { font-size: 18px; font-weight: 800; line-height: 1.1; }
     .kpi-lbl { font-size: 11px; opacity: 0.78; }
 
@@ -87,7 +100,10 @@ interface GshUiOutboundDevice {
 
     .scroll-box { max-height: 205px; overflow-y: auto; border: 1px solid var(--bdr); border-radius: 8px; }
     table.studio-tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin: 0; }
-    table.studio-tbl thead th { position: sticky; top: 0; background: rgba(40, 44, 52, 0.95); color: #fff; padding: 6px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; z-index: 1; text-align: left; }
+    table.studio-tbl thead th {
+      position: sticky; top: 0; background: rgba(40, 44, 52, 0.95); color: #fff;
+      padding: 6px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; z-index: 1; text-align: left;
+    }
     table.studio-tbl tbody td { padding: 5px 8px; border-bottom: 1px solid var(--bdr); vertical-align: middle; }
     table.studio-tbl tbody tr:last-child td { border-bottom: 0; }
     table.studio-tbl tbody tr:hover { background: rgba(66, 133, 244, 0.06); }
@@ -112,7 +128,10 @@ interface GshUiOutboundDevice {
     .out-toggle.denied { border-color: rgba(255, 69, 58, 0.55); background: rgba(255, 69, 58, 0.15); text-decoration: line-through; }
 
     .rosetta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 6px; max-height: 205px; overflow-y: auto; padding: 2px; }
-    .r-card { border: 1px solid var(--bdr); border-radius: 8px; padding: 6px 8px; font-size: 11px; background: var(--bg-elev); display: flex; align-items: center; gap: 7px; }
+    .r-card {
+      border: 1px solid var(--bdr); border-radius: 8px; padding: 6px 8px;
+      font-size: 11px; background: var(--bg-elev); display: flex; align-items: center; gap: 7px;
+    }
   `],
 })
 export class DuplexMappingComponent implements OnInit {
@@ -191,23 +210,28 @@ export class DuplexMappingComponent implements OnInit {
     if (this.svgCache.has(k)) {
       return this.svgCache.get(k)!;
     }
-    let raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v4M9 15h6"/></svg>';
+    const svgOpen = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">';
+    let raw = svgOpen + '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v4M9 15h6"/></svg>';
     if (k.includes('LIGHT')) {
-      raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path class="ico-glow" d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>';
+      raw = svgOpen + '<path class="ico-glow" d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>';
     } else if (k.includes('FAN') || k.includes('PURIFIER')) {
-      raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><g class="ico-spin"><circle cx="12" cy="12" r="2"/><path d="M12 10c-2-4 1-7 4-6 2 1 2 4-2 6M14 12c4-2 7 1 6 4-1 2-4 2-6-2M12 14c2 4-1 7-4 6-2-1-2-4 2-6M10 12c-4 2-7-1-6-4 1-2 4-2 6 2"/></g></svg>';
+      raw = svgOpen + '<g class="ico-spin"><circle cx="12" cy="12" r="2"/>'
+        + '<path d="M12 10c-2-4 1-7 4-6 2 1 2 4-2 6M14 12c4-2 7 1 6 4-1 2-4 2-6-2'
+        + 'M12 14c2 4-1 7-4 6-2-1-2-4 2-6M10 12c-4 2-7-1-6-4 1-2 4-2 6 2"/></g></svg>';
     } else if (k.includes('THERMO') || k.includes('AC') || k.includes('CLIMATE') || k.includes('HEAT')) {
-      raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path class="ico-glow" d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>';
+      raw = svgOpen + '<path class="ico-glow" d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>';
     } else if (k.includes('CAM') || k.includes('DOORBELL')) {
-      raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/><circle class="ico-radar" cx="9" cy="12" r="2.3"/></svg>';
+      raw = svgOpen + '<rect x="2" y="6" width="14" height="12" rx="2"/>'
+        + '<path d="M16 10l6-3v10l-6-3z"/><circle class="ico-radar" cx="9" cy="12" r="2.3"/></svg>';
     } else if (k.includes('LOCK')) {
-      raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+      raw = svgOpen + '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
     } else if (k.includes('GARAGE') || k.includes('BLIND') || k.includes('CURTAIN') || k.includes('SHUTTER')) {
-      raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-6 9 6v11H3z"/><path d="M7 13h10M7 17h10"/></svg>';
+      raw = svgOpen + '<path d="M3 9l9-6 9 6v11H3z"/><path d="M7 13h10M7 17h10"/></svg>';
     } else if (k.includes('VALVE') || k.includes('SPRINKLER') || k.includes('FAUCET') || k.includes('HUMID')) {
-      raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path class="ico-glow" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
+      raw = svgOpen + '<path class="ico-glow" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
     } else if (k.includes('SENSOR') || k.includes('SECURITY') || k.includes('OCCUPANCY') || k.includes('SMOKE')) {
-      raw = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><circle class="ico-radar" cx="12" cy="12" r="6"/><circle class="ico-radar" cx="12" cy="12" r="9.5"/></svg>';
+      raw = svgOpen + '<circle cx="12" cy="12" r="2"/><circle class="ico-radar" cx="12" cy="12" r="6"/>'
+        + '<circle class="ico-radar" cx="12" cy="12" r="9.5"/></svg>';
     }
     const safe = this.sanitizer.bypassSecurityTrustHtml(raw);
     this.svgCache.set(k, safe);
