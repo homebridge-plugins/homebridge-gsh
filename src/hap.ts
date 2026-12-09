@@ -358,6 +358,27 @@ export class Hap {
         this.exportedOutboundNames.add(String(dev.name.name).trim().toLowerCase());
       }
     }
+    try {
+      const storageDir = this.api?.user?.storagePath?.();
+      if (storageDir) {
+        const outPath = `${storageDir}/persist/gsh-outbound-inventory.json`;
+        fs.mkdirSync(`${storageDir}/persist`, { recursive: true });
+        const outboundSummary = devices.map((d: any) => ({
+          id: String(d.id || ''),
+          name: String(d.name?.name || 'Accessory'),
+          gshType: String(d.type || '').replace('action.devices.types.', ''),
+          hapType: String(d.customData?.serviceType || d.deviceInfo?.model || ''),
+          manufacturer: String(d.deviceInfo?.manufacturer || 'Homebridge'),
+        }));
+        fs.writeFileSync(outPath, JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          outboundCount: outboundSummary.length,
+          outbound: outboundSummary,
+        }, null, 2));
+      }
+    } catch {
+      // Ignore non-fatal UI outbound cache write
+    }
     return devices;
   }
 

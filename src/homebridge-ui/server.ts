@@ -3,23 +3,34 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 async function readGshDuplexInventory(storagePath: string) {
-  const invPath = path.join(storagePath || '', 'persist', 'gsh-duplex-inventory.json');
-  const authPath = path.join(storagePath || '', 'persist', 'gsh-inbound-auth.json');
-  let inventory: Record<string, any> = {
-    updatedAt: null,
-    outboundCount: 0,
-    inbound: [],
-  };
-  if (storagePath && await fs.pathExists(invPath)) {
+  const base = storagePath || process.env.HOMEBRIDGE_STORAGE_PATH || '/var/lib/homebridge';
+  const invPath = path.join(base, 'persist', 'gsh-duplex-inventory.json');
+  const outPath = path.join(base, 'persist', 'gsh-outbound-inventory.json');
+  const authPath = path.join(base, 'persist', 'gsh-inbound-auth.json');
+
+  let inv: Record<string, any> = { updatedAt: null, outboundCount: 0, inbound: [] };
+  let outInv: Record<string, any> = { updatedAt: null, outboundCount: 0, outbound: [] };
+  if (await fs.pathExists(invPath)) {
     try {
-      inventory = await fs.readJson(invPath);
+      inv = await fs.readJson(invPath);
     } catch {
       // Ignore unreadable cache
     }
   }
+  if (await fs.pathExists(outPath)) {
+    try {
+      outInv = await fs.readJson(outPath);
+    } catch {
+      // Ignore unreadable cache
+    }
+  }
+  const outboundList = Array.isArray(outInv.outbound) ? outInv.outbound : [];
   return {
-    sdmLinked: Boolean(storagePath && await fs.pathExists(authPath)),
-    ...inventory,
+    sdmLinked: await fs.pathExists(authPath),
+    updatedAt: inv.updatedAt || outInv.updatedAt || null,
+    outboundCount: outboundList.length || inv.outboundCount || 0,
+    outbound: outboundList,
+    inbound: Array.isArray(inv.inbound) ? inv.inbound : [],
   };
 }
 
@@ -28,7 +39,7 @@ let HomebridgePluginUiServer: any;
 try {
   ({ HomebridgePluginUiServer } = req('@homebridge/plugin-ui-utils'));
 } catch {
-  HomebridgePluginUiServer = null;
+  HomebridgePluginUiServer = undefined;
 }
 
 if (HomebridgePluginUiServer) {
@@ -41,22 +52,32 @@ if (HomebridgePluginUiServer) {
   }
   (() => new GshDuplexUiServer())();
 } else {
-  const storagePath = process.env.HOMEBRIDGE_STORAGE_PATH || '/var/lib/homebridge';
-  process.on('message', async (msg: any) => {
-    if (!msg || typeof msg !== 'object') {
+  process.addListener('message', async (request: any) => {
+    if (!request || request.action !== 'request') {
       return;
     }
-    if (msg.action === 'request' && msg.payload) {
-      const { id, path: reqPath } = msg.payload;
-      try {
-        const data = reqPath === '/duplex-inventory'
-          ? await readGshDuplexInventory(storagePath)
-          : { error: 'Unknown route' };
-        process.send?.({ action: 'response', payload: { id, data } });
-      } catch (err: any) {
-        process.send?.({ action: 'error', payload: { id, message: err.message } });
-      }
+    if (request.path !== '/duplex-inventory') {
+      process.send?.({
+        action: 'response',
+        payload: { requestId: request.requestId, success: false, data: { message: 'Not Found' } },
+      });
+      return;
+    }
+    try {
+      const data = await readGshDuplexInventory(process.env.HOMEBRIDGE_STORAGE_PATH || '');
+      process.send?.({
+        action: 'response',
+        payload: { requestId: request.requestId, success: true, data },
+      });
+    } catch (err: any) {
+      process.send?.({
+        action: 'response',
+        payload: { requestId: request.requestId, success: false, data: { message: err.message } },
+      });
     }
   });
-  process.send?.({ action: 'ready' });
+  process.on('disconnect', () => {
+    process.kill(process.pid, 'SIGTERM');
+  });
+  process.send?.({ action: 'ready', payload: { server: true } });
 }
