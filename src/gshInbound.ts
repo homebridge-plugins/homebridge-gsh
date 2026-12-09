@@ -303,15 +303,36 @@ export class GshInboundManager {
       }
     }
 
+    const overrides = this.config.inboundOverrides || {};
+    const disabledSet = new Set((this.config.inboundDisabledCategories || []).map((c) => String(c).toUpperCase()));
     let importedCount = 0;
+    const activeList: NormalizedInboundDevice[] = [];
+
     for (const dev of discovered) {
+      const ov = overrides[dev.id];
+      if (ov?.exclude) {
+        continue;
+      }
+      if (ov?.category && ov.category !== 'AUTO') {
+        dev.category = ov.category as InboundDeviceCategory;
+      }
+      if (ov?.name && ov.name.trim()) {
+        dev.name = ov.name.trim();
+      }
+      const isSensor = dev.category.endsWith('_SENSOR');
+      if (disabledSet.has(dev.category) || (isSensor && disabledSet.has('SENSORS'))) {
+        continue;
+      }
       this.devices.set(dev.id, dev);
       this.upsertHomeKitAccessory(dev);
+      activeList.push(dev);
       importedCount++;
     }
 
+    await this.writeUiInventorySnapshot(activeList);
+
     if (importedCount > 0) {
-      const summary = discovered.map((d) => `${d.name} [${d.category}]`).join(', ');
+      const summary = activeList.map((d) => `${d.name} [${d.category}]`).join(', ');
       this.log.debug(`[GshDuplex-Inbound] Synced ${importedCount} Google-only device(s) (0 loops): ${summary}`);
     }
 
@@ -330,6 +351,27 @@ export class GshInboundManager {
       count++;
     }
     return count;
+  }
+
+  private async writeUiInventorySnapshot(inboundList: NormalizedInboundDevice[]): Promise<void> {
+    try {
+      const invPath = path.join(path.dirname(this.authPath), 'gsh-duplex-inventory.json');
+      await fs.ensureDir(path.dirname(invPath));
+      await fs.writeJson(invPath, {
+        updatedAt: new Date().toISOString(),
+        outboundCount: this.outboundIdsProvider().size,
+        inbound: inboundList.map((d) => ({
+          id: d.id,
+          name: d.name,
+          category: d.category,
+          manufacturer: d.manufacturer,
+          model: d.model,
+          source: d.source,
+        })),
+      }, { spaces: 2 });
+    } catch {
+      // Ignore non-fatal UI telemetry write error
+    }
   }
 
   private async loadPersistedAuth(): Promise<void> {

@@ -97,6 +97,7 @@
           <app-user-data [pluginConfig]="pluginConfig" [linkDomain]="linkDomain" [user_id]="user_id"
             (userDataChange)="onUserDataChange($event)">
           </app-user-data>
+          <app-duplex-mapping [pluginConfig]="pluginConfig"></app-duplex-mapping>
           @if (justLinked) {
             <div class="alert alert-info mt-3" role="alert">
               <strong>

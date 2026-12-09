@@ -134,6 +134,19 @@
       "inboundExecuteWebhookUrl": {
         "title": "Outbound Command Webhook URL for Google-Only Devices (Optional)",
         "type": "string"
+      },
+      "inboundDisabledCategories": {
+        "title": "Disabled Inbound Device Categories",
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Optional list of device categories to block from Duplex Inbound import (e.g. LOCK, GARAGE, SECURITY_SYSTEM, CAMERA, DOORBELL, VALVE, SENSORS)."
+      },
+      "inboundOverrides": {
+        "title": "Duplex Inbound Device Mapping Overrides",
+        "type": "object",
+        "description": "Optional per-device HomeKit category, Siri display name, or exclusion overrides managed by the One-Glance Duplex Mapping Studio."
       }
     }
   },
