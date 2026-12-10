@@ -47,8 +47,8 @@ describe('Gsh3DShowcasePlatform (Isolated Child-Bridge 25-Type Sandbox)', () => 
     const platform = new Gsh3DShowcasePlatform({ info: vi.fn() }, { enableHttp: false }, mockApi);
     platform.start();
 
-    expect(DEFAULT_GSH_25_DEVICES.length).toBe(25);
-    expect(registered.length).toBe(25);
+    expect(DEFAULT_GSH_25_DEVICES.length).toBe(26);
+    expect(registered.length).toBe(26);
 
     const space = platform.getSpaceDescriptor();
     expect(space.schema).toBe('twincraft.space.v1');
