@@ -125,6 +125,14 @@ export class GshInboundManager {
 
   private readonly devices = new Map<string, NormalizedInboundDevice>();
 
+  private readonly mutationMeta = new Map<string, {
+    lastMutationAt: number;
+    settleUntil: number;
+    inFlightOps: number;
+    pendingTimers: number;
+    expected: Partial<NormalizedInboundDevice['state']> | null;
+  }>();
+
   private readonly authPath: string;
 
   private authBundle: GshInboundAuthBundle = {};
@@ -289,6 +297,8 @@ export class GshInboundManager {
       }
     }
 
+    const pollStartedAt = Date.now();
+
     // Source B: Google Smart Device Management (SDM) OAuth2 REST API (Nest Thermostats / SDM devices)
     if (this.authBundle.sdmProjectId && (this.authBundle.refreshToken || this.authBundle.accessToken)) {
       try {
@@ -323,6 +333,13 @@ export class GshInboundManager {
       if (disabledSet.has(dev.category) || (isSensor && disabledSet.has('SENSORS'))) {
         continue;
       }
+      const prev = this.devices.get(dev.id);
+      if (prev && !this.shouldAcceptInboundState(prev, dev, pollStartedAt)) {
+        dev.state = { ...prev.state };
+      } else if (prev) {
+        Object.assign(prev.state, dev.state);
+        dev.state = prev.state;
+      }
       this.devices.set(dev.id, dev);
       this.upsertHomeKitAccessory(dev);
       activeList.push(dev);
@@ -345,7 +362,14 @@ export class GshInboundManager {
       if (!this.shouldImportDevice(seed)) {
         continue;
       }
+      const prev = this.devices.get(seed.id);
       const norm = this.normalizeSeedDevice(seed, 'webhook');
+      if (prev && !this.shouldAcceptInboundState(prev, norm, Date.now())) {
+        norm.state = { ...prev.state };
+      } else if (prev) {
+        Object.assign(prev.state, norm.state);
+        norm.state = prev.state;
+      }
       this.devices.set(norm.id, norm);
       this.upsertHomeKitAccessory(norm);
       count++;
@@ -574,8 +598,9 @@ export class GshInboundManager {
     }
 
     const traits = (seed.traits || []).map((t) => t.toLowerCase());
-    const st = seed.state || {};
     const existing = this.devices.get(seed.id);
+    const rawSeedState = seed.state || {};
+    const st = (source === 'config' && existing) ? {} : rawSeedState;
 
     return {
       id: seed.id,
@@ -586,14 +611,14 @@ export class GshInboundManager {
       source,
       executeWebhookUrl: seed.executeWebhookUrl || this.authBundle.webhookUrl,
       capabilities: {
-        brightness: category === 'LIGHT' && (traits.some((t) => t.includes('brightness')) || st.brightness !== undefined),
-        colorHsv: category === 'LIGHT' && (traits.some((t) => t.includes('colorsetting')) && seed.attributes?.colorModel === 'hsv' || st.hue !== undefined),
-        colorTemp: category === 'LIGHT' && (Boolean(seed.attributes?.colorTemperatureRange) || st.colorTempK !== undefined),
+        brightness: category === 'LIGHT' && (traits.some((t) => t.includes('brightness')) || rawSeedState.brightness !== undefined),
+        colorHsv: category === 'LIGHT' && (traits.some((t) => t.includes('colorsetting')) && seed.attributes?.colorModel === 'hsv' || rawSeedState.hue !== undefined),
+        colorTemp: category === 'LIGHT' && (Boolean(seed.attributes?.colorTemperatureRange) || rawSeedState.colorTempK !== undefined),
         fanSpeedSteps: Number(seed.attributes?.maxFanSpeedSteps) || undefined,
-        fanSwing: traits.some((t) => t.includes('swing') || t.includes('toggles')) || st.fanSwing !== undefined,
-        hasMotion: traits.some((t) => t.includes('motion')) || st.motionDetected !== undefined,
-        hasPresence: traits.some((t) => t.includes('occupancy') || t.includes('person')) || st.occupancyDetected !== undefined,
-        hasBattery: traits.some((t) => t.includes('energystorage')) || typeof st.batteryPct === 'number',
+        fanSwing: traits.some((t) => t.includes('swing') || t.includes('toggles')) || rawSeedState.fanSwing !== undefined,
+        hasMotion: traits.some((t) => t.includes('motion')) || rawSeedState.motionDetected !== undefined,
+        hasPresence: traits.some((t) => t.includes('occupancy') || t.includes('person')) || rawSeedState.occupancyDetected !== undefined,
+        hasBattery: traits.some((t) => t.includes('energystorage')) || typeof rawSeedState.batteryPct === 'number',
       },
       state: {
         on: st.on !== undefined ? Boolean(st.on) : (existing?.state.on ?? false),
@@ -610,18 +635,18 @@ export class GshInboundManager {
         thermostatMode: (String(st.thermostatMode || existing?.state.thermostatMode || 'OFF').toUpperCase()) as any,
         fanSpeedPct: typeof st.fanSpeedPct === 'number' ? st.fanSpeedPct : (existing?.state.fanSpeedPct ?? 100),
         fanSwing: st.fanSwing !== undefined ? Boolean(st.fanSwing) : (existing?.state.fanSwing ?? false),
-        outletInUse: st.outletInUse !== undefined ? Boolean(st.outletInUse) : Boolean(st.on),
+        outletInUse: st.outletInUse !== undefined ? Boolean(st.outletInUse) : (st.on !== undefined ? Boolean(st.on) : (existing?.state.outletInUse ?? existing?.state.on ?? false)),
         locked: st.isLocked !== undefined ? Boolean(st.isLocked) : (st.locked !== undefined ? Boolean(st.locked) : (existing?.state.locked ?? true)),
         jammed: Boolean(st.isJammed ?? existing?.state.jammed ?? false),
         openPercent: typeof st.openPercent === 'number' ? st.openPercent : (existing?.state.openPercent ?? 0),
         armedState: (st.armedState || existing?.state.armedState || 'DISARMED') as any,
         motionDetected: st.motionDetected !== undefined ? Boolean(st.motionDetected) : (existing?.state.motionDetected ?? false),
         occupancyDetected: st.occupancyDetected !== undefined ? Boolean(st.occupancyDetected) : (existing?.state.occupancyDetected ?? false),
-        contactOpen: st.contactOpen !== undefined ? Boolean(st.contactOpen) : (st.openPercent !== undefined ? Number(st.openPercent) > 0 : false),
+        contactOpen: st.contactOpen !== undefined ? Boolean(st.contactOpen) : (st.openPercent !== undefined ? Number(st.openPercent) > 0 : (existing?.state.contactOpen ?? false)),
         leakDetected: Boolean(st.leakDetected ?? existing?.state.leakDetected ?? false),
         smokeDetected: Boolean(st.smokeDetected ?? existing?.state.smokeDetected ?? false),
         coDetected: Boolean(st.coDetected ?? existing?.state.coDetected ?? false),
-        humidityPct: typeof st.humidityAmbientPercent === 'number' ? st.humidityAmbientPercent : (typeof st.humidityPct === 'number' ? st.humidityPct : 50),
+        humidityPct: typeof st.humidityAmbientPercent === 'number' ? st.humidityAmbientPercent : (typeof st.humidityPct === 'number' ? st.humidityPct : (existing?.state.humidityPct ?? 50)),
         lux: typeof st.lux === 'number' ? st.lux : (existing?.state.lux ?? 100),
         batteryPct: typeof st.batteryPct === 'number' ? st.batteryPct : (existing?.state.batteryPct ?? 100),
         snapshotUrl: st.snapshotUrl || existing?.state.snapshotUrl,
@@ -690,6 +715,9 @@ export class GshInboundManager {
         this.bindSetter(svc, Char.ColorTemperature, async (val) => {
           dev.state.colorTempK = miredToKelvin(Number(val));
           dev.state.saturation = 0;
+          if (dev.capabilities.colorHsv) {
+            svc.updateCharacteristic(Char.Saturation, 0);
+          }
           await this.dispatchCommand(dev, 'action.devices.commands.ColorAbsolute', {
             color: { temperature: dev.state.colorTempK },
           });
@@ -710,11 +738,16 @@ export class GshInboundManager {
         svc.updateCharacteristic(Char.Saturation, dev.state.saturation ?? 0);
         let colorTimer: ReturnType<typeof setTimeout> | undefined;
         const scheduleHsv = () => {
+          const rec = this.getMutationRecord(dev.id);
           if (colorTimer) {
             clearTimeout(colorTimer);
+          } else {
+            rec.pendingTimers++;
           }
+          this.markDeviceMutation(dev);
           colorTimer = setTimeout(() => {
             colorTimer = undefined;
+            rec.pendingTimers = Math.max(0, rec.pendingTimers - 1);
             if (dev.capabilities.colorTemp && (dev.state.saturation ?? 0) <= 6) {
               dev.state.colorTempK = 4000;
               this.dispatchCommand(dev, 'action.devices.commands.ColorAbsolute', {
@@ -1029,35 +1062,133 @@ export class GshInboundManager {
     });
   }
 
+  private getMutationRecord(id: string) {
+    let rec = this.mutationMeta.get(id);
+    if (!rec) {
+      rec = {
+        lastMutationAt: 0,
+        settleUntil: 0,
+        inFlightOps: 0,
+        pendingTimers: 0,
+        expected: null,
+      };
+      this.mutationMeta.set(id, rec);
+    }
+    return rec;
+  }
+
+  private markDeviceMutation(dev: NormalizedInboundDevice): void {
+    const rec = this.getMutationRecord(dev.id);
+    rec.lastMutationAt = Date.now();
+    rec.expected = { ...dev.state };
+  }
+
+  private hasInboundConverged(
+    dev: NormalizedInboundDevice,
+    candidate: NormalizedInboundDevice['state'],
+    exp: Partial<NormalizedInboundDevice['state']>,
+  ): boolean {
+    if (dev.category === 'THERMOSTAT') {
+      if (exp.thermostatMode && candidate.thermostatMode !== exp.thermostatMode) {
+        return false;
+      }
+      return Math.abs((candidate.targetTempC ?? 21) - (exp.targetTempC ?? 21)) <= 0.6;
+    }
+    if (dev.category === 'LIGHT') {
+      if (Boolean(candidate.on) !== Boolean(exp.on)) {
+        return false;
+      }
+      if (exp.on && dev.capabilities.brightness && Math.abs((candidate.brightness ?? 100) - (exp.brightness ?? 100)) > 2) {
+        return false;
+      }
+      return true;
+    }
+    if (dev.category === 'FAN' || dev.category === 'AIR_PURIFIER') {
+      if (Boolean(candidate.on) !== Boolean(exp.on)) {
+        return false;
+      }
+      if (exp.on && dev.capabilities.fanSpeedSteps && Math.abs((candidate.fanSpeedPct ?? 100) - (exp.fanSpeedPct ?? 100)) > 4) {
+        return false;
+      }
+      return true;
+    }
+    if (dev.category === 'BLINDS' || dev.category === 'GARAGE') {
+      return Math.abs((candidate.openPercent ?? 0) - (exp.openPercent ?? 0)) <= 3;
+    }
+    if (dev.category === 'LOCK') {
+      return Boolean(candidate.locked) === Boolean(exp.locked);
+    }
+    if (dev.category === 'SECURITY_SYSTEM') {
+      return candidate.armedState === exp.armedState;
+    }
+    return Boolean(candidate.on) === Boolean(exp.on);
+  }
+
+  private shouldAcceptInboundState(
+    existing: NormalizedInboundDevice,
+    incoming: NormalizedInboundDevice,
+    pollStartedAt: number,
+  ): boolean {
+    const rec = this.mutationMeta.get(incoming.id);
+    if (!rec) {
+      return true;
+    }
+    if (rec.pendingTimers > 0 || rec.inFlightOps > 0) {
+      return false;
+    }
+    if (rec.lastMutationAt > 0 && pollStartedAt < rec.lastMutationAt) {
+      return false;
+    }
+    if (Date.now() < rec.settleUntil && rec.expected) {
+      if (!this.hasInboundConverged(existing, incoming.state, rec.expected)) {
+        return false;
+      }
+      rec.settleUntil = 0;
+      rec.expected = null;
+    }
+    return true;
+  }
+
   private async dispatchCommand(
     dev: NormalizedInboundDevice,
     command: string,
     params: Record<string, any>,
   ): Promise<void> {
-    if (dev.source === 'sdm' && dev.sdmResourceName) {
-      await this.executeSdmCommand(dev, command, params);
-      return;
-    }
+    const rec = this.getMutationRecord(dev.id);
+    rec.inFlightOps++;
+    this.markDeviceMutation(dev);
+    try {
+      if (dev.source === 'sdm' && dev.sdmResourceName) {
+        await this.executeSdmCommand(dev, command, params);
+        return;
+      }
 
-    const webhook = dev.executeWebhookUrl || this.authBundle.webhookUrl;
-    if (webhook) {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (this.authBundle.webhookSecret) {
-        headers['X-GSH-Secret'] = this.authBundle.webhookSecret;
+      const webhook = dev.executeWebhookUrl || this.authBundle.webhookUrl;
+      if (webhook) {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (this.authBundle.webhookSecret) {
+          headers['X-GSH-Secret'] = this.authBundle.webhookSecret;
+        }
+        const res = await fetch(webhook, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            deviceId: dev.id,
+            deviceName: dev.name,
+            command,
+            params,
+          }),
+        });
+        if (!res.ok) {
+          throw new Error(`Inbound execute webhook failed (HTTP ${res.status})`);
+        }
       }
-      const res = await fetch(webhook, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          deviceId: dev.id,
-          deviceName: dev.name,
-          command,
-          params,
-        }),
-      });
-      if (!res.ok) {
-        throw new Error(`Inbound execute webhook failed (HTTP ${res.status})`);
-      }
+    } finally {
+      rec.inFlightOps = Math.max(0, rec.inFlightOps - 1);
+      const now = Date.now();
+      rec.lastMutationAt = now;
+      rec.settleUntil = now + 1200;
+      this.markDeviceMutation(dev);
     }
   }
 

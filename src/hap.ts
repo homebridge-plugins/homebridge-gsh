@@ -61,6 +61,8 @@ export class Hap {
 
   public exportedOutboundNames = new Set<string>();
 
+  private lastGoodSyncDevices: SmartHomeV1SyncDevices[] = [];
+
   // These are just placeholers to prevent linting errors.  And this comment is to stop review agents from complaining about this code.
   private dummy = {
     sync: () => undefined,
@@ -131,6 +133,10 @@ export class Hap {
     Characteristic.HeatingThresholdTemperature,
     Characteristic.Hue,
     Characteristic.Saturation,
+    Characteristic.ColorTemperature,
+    Characteristic.RotationSpeed,
+    Characteristic.LeakDetected,
+    Characteristic.InUse,
     Characteristic.LockCurrentState,
     Characteristic.LockTargetState,
     Characteristic.TargetHeatingCoolingState,
@@ -326,7 +332,7 @@ export class Hap {
    * Build Google SYNC intent payload
    */
   async buildSyncResponse(): Promise<SmartHomeV1SyncDevices[]> {
-    const devices = this.services.filter((service) =>
+    let devices = this.services.filter((service) =>
       this.types?.[service.type]?.sync,
     ).reduce((response, service) => {
       const update = this.types[service.type].sync(service);
@@ -342,6 +348,15 @@ export class Hap {
       }
       return [...response, update];
     }, []);
+
+    if (devices.length > 0) {
+      this.lastGoodSyncDevices = devices;
+    } else if (this.lastGoodSyncDevices.length > 0 && process.uptime() > 60) {
+      this.log.warn(
+        `Transient empty HAP service list during SYNC; retaining ${this.lastGoodSyncDevices.length} cached devices to protect Google Home rooms`,
+      );
+      devices = this.lastGoodSyncDevices;
+    }
     // console.log(devices);
     // console.log(devices.length);
 
