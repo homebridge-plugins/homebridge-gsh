@@ -70,8 +70,7 @@ export const DEFAULT_GSH_25_DEVICES: GshShowcaseDevice[] = [
   { id: 'gsh_doorbell', name: 'GSH Nest Doorbell', room: 'Entrance', kind: 'doorbell', hapService: 'Doorbell', detected: false, pos3d: [0.2, 1.4, 1.9] },
   { id: 'gsh_occupancy', name: 'GSH Radar Presence', room: 'Living Room', kind: 'occupancy',
     hapService: 'OccupancySensor', detected: true, pos3d: [-2.4, 2.3, 0.2] },
-  { id: 'gsh_motion', name: 'GSH Driveway Motion', room: 'Driveway', kind: 'motion',
-    hapService: 'MotionSensor', detected: false, pos3d: [2.2, 2.1, 2.0] },
+  { id: 'gsh_motion', name: 'GSH Driveway Camera', room: 'Driveway', kind: 'camera', hapService: 'MotionSensor', hapNote: 'CameraStream / Motion', detected: false, pos3d: [6.05, 2.52, 2.02] },
   { id: 'gsh_contact', name: 'GSH Patio Contact', room: 'Living Room', kind: 'contact',
     hapService: 'ContactSensor', detected: false, pos3d: [-4.8, 1.6, 1.8] },
   { id: 'gsh_leak', name: 'GSH Laundry Leak', room: 'Hall / Bath', kind: 'leak', hapService: 'LeakSensor', detected: false, pos3d: [-1.2, 0.3, -4.1] },
@@ -207,6 +206,13 @@ export class Gsh3DShowcasePlatform {
     const C = this.api.hap.Characteristic;
     const apply = (p: Partial<GshShowcaseDevice>) => this.applyPatch(dev.id, p, 'homekit');
 
+    /* [DOORBELL_RING_PUSH_V1] */
+    if (dev.kind === 'doorbell') {
+      if (dev.detected) {
+        try { svc.updateCharacteristic(C.ProgrammableSwitchEvent, 0); } catch (e) {}
+      }
+      return;
+    }
     if (dev.kind === 'rgb_light') {
       svc.getCharacteristic(C.On).onSet((v: any) => apply({ on: Boolean(v) }));
       svc.getCharacteristic(C.Brightness).onSet((v: any) => apply({ bri: Number(v), on: Number(v) > 0 }));
