@@ -3,6 +3,7 @@ import { spawn, ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 const FALLBACK_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
 import type { API, PlatformAccessory } from 'homebridge';
 import { Buffer } from 'node:buffer';
@@ -496,6 +497,23 @@ data: ${JSON.stringify(data)}
         });
       });
 
+      if (req.method === 'GET' && u.pathname.startsWith('/models/')) {
+        const safeName = path.basename(u.pathname);
+        const baseDir = path.dirname(fileURLToPath(import.meta.url));
+        const cand1 = path.join(baseDir, 'models', safeName);
+        const cand2 = path.join(baseDir, '..', 'models', safeName);
+        const fileP = fs.existsSync(cand1) ? cand1 : cand2;
+        if (fs.existsSync(fileP) && fs.statSync(fileP).isFile()) {
+          const ext = path.extname(safeName).toLowerCase();
+          const mime = ext === '.glb' ? 'model/gltf-binary' : (ext === '.json' ? 'application/json' : 'application/javascript; charset=utf-8');
+          res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': ext === '.json' ? 'no-cache' : 'public, max-age=86400' });
+          fs.createReadStream(fileP).pipe(res);
+          return;
+        }
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
       if (req.method === 'POST' && u.pathname === '/api/camera/frame') {
         readBody().then((j) => {
           const kind = j.kind === 'doorbell' ? 'doorbell' : 'camera';
