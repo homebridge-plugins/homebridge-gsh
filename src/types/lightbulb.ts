@@ -6,25 +6,37 @@ import { Characteristic } from '../hap-types.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
 export class Lightbulb extends ghToHap implements ghToHap_t {
+  private miredToKelvinInt(service: ServiceType, rawVal?: number): number {
+    const cctChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature);
+    const min = Number(cctChar?.minValue ?? 140);
+    const max = Number(cctChar?.maxValue ?? 500);
+    const cur = Number(rawVal ?? cctChar?.value ?? min);
+    const span = max > min ? (max - min) : 360;
+    const inverted = (max - min) - (cur - min) + min;
+    const kelvin = Math.round(2000 + (6000 - 2000) * ((inverted - min) / span));
+    return Math.max(2000, Math.min(6000, Number.isFinite(kelvin) ? kelvin : 4000));
+  }
+
   sync(service: ServiceType): SmartHomeV1SyncDevices {
     const attributes = {} as any;
     const traits = [
       'action.devices.traits.OnOff',
     ];
 
-    // check if the bulb has the brightness characteristic
     if (service.serviceCharacteristics.find(x => x.uuid === Characteristic.Brightness)) {
       traits.push('action.devices.traits.Brightness');
     }
 
-    // check if the bulb has color
-    if (service.serviceCharacteristics.find(x => x.uuid === Characteristic.Hue)) {
+    const hasHue = Boolean(service.serviceCharacteristics.find(x => x.uuid === Characteristic.Hue));
+    const hasCct = Boolean(service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature));
+
+    if (hasHue || hasCct) {
       traits.push('action.devices.traits.ColorSetting');
+    }
+    if (hasHue) {
       attributes.colorModel = 'hsv';
     }
-
-    if (service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature)) {
-      traits.push('action.devices.traits.ColorSetting');
+    if (hasCct) {
       attributes.colorTemperatureRange = {
         temperatureMinK: 2000,
         temperatureMaxK: 6000,
@@ -40,34 +52,36 @@ export class Lightbulb extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const onChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.On);
+    const briChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.Brightness);
+    const hueChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.Hue);
+    const satChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.Saturation);
+    const cctChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature);
+
     const response = {
-      on: !!service.serviceCharacteristics.find(x => x.uuid === Characteristic.On).value,
+      on: Boolean(onChar?.value),
       online: true,
     } as any;
 
-    // check if the bulb has the brightness characteristic
-    if (service.serviceCharacteristics.find(x => x.uuid === Characteristic.Brightness)) {
-      response.brightness = service.serviceCharacteristics.find(x => x.uuid === Characteristic.Brightness).value;
+    if (briChar) {
+      response.brightness = Math.max(0, Math.min(100, Math.round(Number(briChar.value ?? 100))));
     }
 
-    // check if the bulb has color
-    if (service.serviceCharacteristics.find(x => x.uuid === Characteristic.Hue)) {
+    if (cctChar && (!satChar || Number(satChar.value ?? 0) <= 5)) {
+      response.color = {
+        temperatureK: this.miredToKelvinInt(service),
+      };
+    } else if (hueChar) {
       response.color = {
         spectrumHsv: {
-          hue: service.serviceCharacteristics.find(x => x.uuid === Characteristic.Hue).value,
-          saturation: Number(service.serviceCharacteristics.find(x => x.uuid === Characteristic.Saturation).value) / 100,
+          hue: Number(hueChar.value ?? 0),
+          saturation: Math.max(0, Math.min(1, Number(satChar?.value ?? 0) / 100)),
           value: 1,
         },
       };
-    }
-
-    // check if the bulb has cct
-    if (service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature)) {
-      const min = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature).minValue;
-      const max = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature).maxValue;
-      const value = (Number(max) - Number(min)) - (Number(service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature).value) - Number(min)) + Number(min);
+    } else if (cctChar) {
       response.color = {
-        temperatureK: 2000 + (6000 - 2000) * ((value - min) / (max - min)),
+        temperatureK: this.miredToKelvinInt(service),
       };
     }
 
@@ -78,33 +92,89 @@ export class Lightbulb extends ghToHap implements ghToHap_t {
     if (!command.execution.length) {
       return { ids: [service.uniqueId], status: 'ERROR', debugString: 'missing command' };
     }
-    switch (command.execution[0].command) {
+    const exec = command.execution[0];
+    const params: any = exec.params || {};
+
+    const onChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.On);
+    const isAlreadyOn = Boolean(onChar?.value);
+
+    switch (exec.command) {
       case ('action.devices.commands.OnOff'): {
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.On).setValue(command.execution[0].params.on);
-        return { ids: [service.uniqueId], status: 'SUCCESS' };
+        const nextOn = Boolean(params.on);
+        await onChar?.setValue(nextOn);
+        const states = { ...this.query(service), on: nextOn, online: true };
+        return { ids: [service.uniqueId], status: 'SUCCESS', states };
       }
       case ('action.devices.commands.BrightnessAbsolute'): {
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.On).setValue(command.execution[0].params.on);
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.Brightness).setValue(command.execution[0].params.brightness);
-        return { ids: [service.uniqueId], status: 'SUCCESS' };
+        const nextBri = Math.max(0, Math.min(100, Math.round(Number(params.brightness ?? 100))));
+        const nextOn = params.on !== undefined ? Boolean(params.on) : nextBri > 0;
+        const writes: Promise<any>[] = [];
+        if (!nextOn || !isAlreadyOn) {
+          writes.push(Promise.resolve(onChar?.setValue(nextOn)));
+        }
+        if (nextBri > 0) {
+          writes.push(Promise.resolve(service.serviceCharacteristics.find(x => x.uuid === Characteristic.Brightness)?.setValue(nextBri)));
+        }
+        await Promise.all(writes);
+        const states = { ...this.query(service), on: nextOn, brightness: nextBri, online: true };
+        return { ids: [service.uniqueId], status: 'SUCCESS', states };
       }
       case ('action.devices.commands.ColorAbsolute'): {
-        if (command.execution[0].params.color.spectrumHSV) {
-          await service.serviceCharacteristics.find(x => x.uuid === Characteristic.Hue).setValue(command.execution[0].params.color.spectrumHSV.hue);
-          await service.serviceCharacteristics.find(x => x.uuid === Characteristic.Saturation).setValue(command.execution[0].params.color.spectrumHSV.saturation * 100);
-          return { ids: [service.uniqueId], status: 'SUCCESS' };
+        const spectrum = params.color?.spectrumHSV || params.color?.spectrumHsv;
+        if (spectrum) {
+          const nextHue = Math.max(0, Math.min(360, Math.round(Number(spectrum.hue ?? 0))));
+          const nextSatPct = Math.max(0, Math.min(100, Math.round(Number(spectrum.saturation ?? 0) * 100)));
+          const writes: Promise<any>[] = [
+            Promise.resolve(service.serviceCharacteristics.find(x => x.uuid === Characteristic.Hue)?.setValue(nextHue)),
+            Promise.resolve(service.serviceCharacteristics.find(x => x.uuid === Characteristic.Saturation)?.setValue(nextSatPct)),
+          ];
+          if (!isAlreadyOn) {
+            writes.unshift(Promise.resolve(onChar?.setValue(true)));
+          }
+          await Promise.all(writes);
+          const states = {
+            ...this.query(service),
+            on: true,
+            online: true,
+            color: {
+              spectrumHsv: {
+                hue: nextHue,
+                saturation: nextSatPct / 100,
+                value: Number(spectrum.value ?? 1),
+              },
+            },
+          };
+          return { ids: [service.uniqueId], status: 'SUCCESS', states };
         }
-        if (command.execution[0].params.color.temperature) {
-          const min = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature).minValue;
-          const max = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature).maxValue;
-          const value = command.execution[0].params.color.temperature;
-          const hbAccessoryValue = min + (max - min) * ((value - 2000) / (6000 - 2000));
-          await service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature).setValue((max - min) - (hbAccessoryValue - min) + min);
-          return { ids: [service.uniqueId], status: 'SUCCESS' };
+        if (params.color?.temperature) {
+          const cctChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ColorTemperature);
+          const satChar = service.serviceCharacteristics.find(x => x.uuid === Characteristic.Saturation);
+          const min = Number(cctChar?.minValue ?? 140);
+          const max = Number(cctChar?.maxValue ?? 500);
+          const clampedK = Math.max(2000, Math.min(6000, Math.round(Number(params.color.temperature))));
+          const hbAccessoryValue = min + (max - min) * ((clampedK - 2000) / (6000 - 2000));
+          const targetMired = Math.max(min, Math.min(max, Math.round((max - min) - (hbAccessoryValue - min) + min)));
+          const writes: Promise<any>[] = [Promise.resolve(cctChar?.setValue(targetMired))];
+          if (!isAlreadyOn) {
+            writes.unshift(Promise.resolve(onChar?.setValue(true)));
+          }
+          await Promise.all(writes);
+          if (satChar) {
+            satChar.value = 0;
+          }
+          const states = {
+            ...this.query(service),
+            on: true,
+            online: true,
+            color: { temperatureK: clampedK },
+          };
+          return { ids: [service.uniqueId], status: 'SUCCESS', states };
         }
-        break;
+        return { ids: [service.uniqueId], status: 'ERROR', debugString: 'missing color payload' };
       }
-      default: { return { ids: [service.uniqueId], status: 'ERROR', debugString: `unknown command ${command.execution[0].command}` }; }
+      default: {
+        return { ids: [service.uniqueId], status: 'ERROR', debugString: `unknown command ${exec.command}` };
+      }
     }
   }
 }

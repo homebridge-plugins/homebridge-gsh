@@ -108,6 +108,45 @@
         "title": "Sensor services to be combined (Experimental)",
         "type": "boolean",
         "default": false
+      },
+      "inbound": {
+        "title": "Enable Duplex Inbound Sync (Google Home -> HomeKit)",
+        "type": "boolean",
+        "default": false
+      },
+      "inboundPollSec": {
+        "title": "Inbound Poll Interval (seconds)",
+        "type": "integer",
+        "default": 60,
+        "minimum": 30,
+        "maximum": 3600
+      },
+      "sdmProjectId": {
+        "title": "Google Smart Device Management (SDM) Project ID (Optional)",
+        "type": "string"
+      },
+      "inboundWebhookPort": {
+        "title": "Local Inbound Webhook Port (Optional)",
+        "type": "integer",
+        "minimum": 1024,
+        "maximum": 65535
+      },
+      "inboundExecuteWebhookUrl": {
+        "title": "Outbound Command Webhook URL for Google-Only Devices (Optional)",
+        "type": "string"
+      },
+      "inboundDisabledCategories": {
+        "title": "Disabled Inbound Device Categories",
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Optional list of device categories to block from Duplex Inbound import (e.g. LOCK, GARAGE, SECURITY_SYSTEM, CAMERA, DOORBELL, VALVE, SENSORS)."
+      },
+      "inboundOverrides": {
+        "title": "Duplex Inbound Device Mapping Overrides",
+        "type": "object",
+        "description": "Optional per-device HomeKit category, Siri display name, or exclusion overrides managed by the One-Glance Duplex Mapping Studio."
       }
     }
   },
@@ -236,7 +275,6 @@
         {
           "type": "help",
           "helpvalue": "<h5><B>For 'appletv-enhanced', enable skip</b></h5><em class='primary-text'>This option will change the behaviour of the next or skip command of the 'appletv-enhanced' plugin, from skip to select.  This will enable the wording 'OK Google, tv skip' to press the select button on the Apple TV remote.  This is useful for skipping ads on YouTube.</em>"
-
         },
         "enhancedSkip",
         {
@@ -253,7 +291,16 @@
           "type": "help",
           "helpvalue": "<h5><B>Beta Testing Cloud Server</b></h5><em class='primary-text'>Used for cloud server testing only.  Change plugin cloud endpoint to beta test server.</em>"
         },
-        "betaServer"
+        "betaServer",
+        {
+          "type": "help",
+          "helpvalue": "<h5><B>Duplex Inbound Sync (Google Home -> HomeKit)</b></h5><em class='primary-text'>Optional: Import Google-only / Nest SDM devices into HomeKit with automatic bidirectional loop protection. Disabled by default.</em>"
+        },
+        "inbound",
+        "inboundPollSec",
+        "sdmProjectId",
+        "inboundWebhookPort",
+        "inboundExecuteWebhookUrl"
       ]
     }
   ]
