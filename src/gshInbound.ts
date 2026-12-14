@@ -460,6 +460,13 @@ export class GshInboundManager {
     const json: any = await res.json();
     this.authBundle.accessToken = json.access_token;
     this.authBundle.expiresAt = Date.now() + (Number(json.expires_in) || 3600) * 1000;
+    try {
+      await fs.ensureDir(path.dirname(this.authPath));
+      await fs.writeJson(this.authPath, this.authBundle, { spaces: 2 });
+      await fs.writeJson(path.join(path.dirname(this.authPath), 'gsh-duplex-health.json'), {
+        ecosystem: 'google_sh', status: 'healthy', detail: 'Google OAuth2 token refreshed & persisted', updatedAt: new Date().toISOString()
+      }, { spaces: 2 });
+    } catch {}
     return this.authBundle.accessToken!;
   }
 
@@ -1226,6 +1233,25 @@ export class GshInboundManager {
       },
       body: JSON.stringify({ command: sdmCmd, params: sdmParams }),
     });
+    if (res.status === 401 || res.status === 403) {
+      this.log.warn(`[GshDuplex-Inbound] SDM command hit HTTP ${res.status} — refreshing Google OAuth2 token & replaying...`);
+      this.authBundle.expiresAt = 0;
+      this.authBundle.accessToken = undefined;
+      const freshToken = await this.ensureGoogleAccessToken();
+      const retryRes = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${freshToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: sdmCmd, params: sdmParams }),
+      });
+      if (retryRes.ok) return;
+      try {
+        await fs.writeJson(path.join(path.dirname(this.authPath), 'gsh-duplex-health.json'), {
+          ecosystem: 'google_sh', status: 'relink_required',
+          detail: `Google SDM rejected refresh token (HTTP ${retryRes.status})`, updatedAt: new Date().toISOString()
+        }, { spaces: 2 });
+      } catch {}
+      throw new Error(`SDM executeCommand failed after token refresh (HTTP ${retryRes.status})`);
+    }
     if (!res.ok) {
       throw new Error(`SDM executeCommand failed (HTTP ${res.status})`);
     }
