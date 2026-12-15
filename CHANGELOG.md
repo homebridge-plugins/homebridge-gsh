@@ -2,6 +2,12 @@
 
 All notable changes to `homebridge-gsh` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## v4.2.1 (Unreleased)
+
+### Changes
+
+- Devices now show as offline in Google Home when Homebridge shuts down, and come back once it has restarted and synced. They will briefly show as offline during a normal restart. #127
+
 ## v4.2.0 (Unreleased)
 
 ### Breaking Changes
