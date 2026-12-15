@@ -52,6 +52,10 @@ export class Hap {
 
   public ready: boolean;
 
+  /* offline report for every device, prepared in advance because shutdown has to be quick */
+  private offlineReport: string;
+  private shuttingDown = false;
+
   // These are just placeholers to prevent linting errors.  And this comment is to stop review agents from complaining about this code.
   private dummy = {
     sync: () => undefined,
@@ -332,7 +336,37 @@ export class Hap {
     // console.log(devices);
     // console.log(devices.length);
 
+    this.prepareOfflineReport(devices);
     return devices;
+  }
+
+  /**
+   * Prepare the message that tells Google every device is offline
+   */
+  private prepareOfflineReport(devices: SmartHomeV1SyncDevices[]) {
+    this.offlineReport = devices.length ? JSON.stringify({
+      type: 'report-state',
+      body: Object.fromEntries(devices.map(device => [device.id, { online: false }])),
+    }) : undefined;
+  }
+
+  /**
+   * Homebridge is shutting down: tell Google every device is offline, then disconnect,
+   * so nothing sent later can mark a device online again.
+   */
+  shutdown() {
+    if (this.shuttingDown) {
+      return;
+    }
+    this.shuttingDown = true;
+    clearTimeout(this.syncTimeout);
+
+    if (this.offlineReport && this.socket.isConnected()) {
+      this.log.info('Reporting all devices offline to Google');
+      this.socket.send(this.offlineReport, () => this.socket.close());
+    } else {
+      this.socket.close();
+    }
   }
 
   /**
@@ -613,6 +647,9 @@ export class Hap {
    * @param requestId
    */
   async sendStateReport(states, requestId?) {
+    if (this.shuttingDown) {
+      return;
+    }
     const payload = {
       requestId,
       type: 'report-state',
