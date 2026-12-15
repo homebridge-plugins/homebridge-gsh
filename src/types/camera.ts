@@ -1,6 +1,5 @@
 import { ServiceType } from '@homebridge/hap-client';
 import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseCommands } from 'actions-on-google';
-import { SERVER_ADDRESS } from '../settings.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
 export const CAMERA_STREAM_TYPE = 'CameraRTPStreamManagement';
@@ -21,7 +20,7 @@ export class Camera extends ghToHap implements ghToHap_t {
     { urls: 'stun:stun.l.google.com:19302' },
   ];
 
-  constructor(private hap?: { config?: { betaServer?: boolean }; services?: ServiceType[] }) {
+  constructor(private hap?: { services?: ServiceType[] }) {
     super();
   }
 
@@ -80,7 +79,7 @@ export class Camera extends ghToHap implements ghToHap_t {
         online: true,
         cameraStreamProtocol: 'webrtc',
         cameraStreamIceServers: JSON.stringify(this.iceServers),
-        cameraStreamSignalingUrl: `https://${this.hap?.config?.betaServer ? SERVER_ADDRESS.beta : SERVER_ADDRESS.prod}/gsh`,
+        // the cloud server adds cameraStreamSignalingUrl and cameraStreamAuthToken
       },
     } as any;
   }

@@ -57,6 +57,8 @@ describe('camera', () => {
       expect(response.status).toBe('SUCCESS');
       expect(response.states.cameraStreamProtocol).toBe('webrtc');
       expect(JSON.parse(response.states.cameraStreamIceServers).length).toBeGreaterThan(0);
+      // added by the cloud server
+      expect(response.states).not.toHaveProperty('cameraStreamSignalingUrl');
     });
 
     it('camera - unsupported command', async () => {
