@@ -8,7 +8,14 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 
 - Devices now show as offline in Google Home when Homebridge shuts down, and come back once it has restarted and synced. They will briefly show as offline during a normal restart. #127
 
-## v4.2.0 (Unreleased)
+### Fixes
+
+- Fix the Google Home app no longer sending commands after the first tap on a device. #121
+- Google is now told when an accessory doesn't respond to a command, instead of getting an unspecified error. #121
+- Fix "Something went wrong" in the Google Home app for lights with color temperature. #121
+- Fan speed percentages are now reported to Google as whole numbers. #121
+
+## v4.2.0 (2026-10-17)
 
 ### Breaking Changes
 
@@ -18,7 +25,7 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 
 - Doorbell support - doorbell presses are sent to Google Home as notifications (no video streaming). #103
 - Fan speed control for fans #92
-  - Named fan speeds - "Set Bedroom Fan to low / medium / high" or "speed 2". Fans with 2-10 Rotation Speed steps (from `minStep`) get one named speed per step, other fans get low / medium / high presets at 33 / 66 / 100%. Percentage control still works. Say "Hey Google, sync my devices" after updating. See [Fan Voice Commands](README.md#fan-voice-commands). #92
+- Named fan speeds - "Set Bedroom Fan to low / medium / high" works on every fan with Rotation Speed. Fans with 2-10 Rotation Speed steps (from `minStep`) also get one named speed per step ("speed 2"), other fans get low / medium / high presets at 33 / 66 / 100%. Percentage control still works. Say "Hey Google, sync my devices" after updating. See [Fan Voice Commands](README.md#fan-voice-commands). #92
 
 ### Fixes
 
