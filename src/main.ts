@@ -54,6 +54,7 @@ export class Plugin {
     const socket = new WebSocket(`${serverUrl}?${querystring.stringify(qs)}`, { options: options });
 
     this.hap = new Hap(socket, this.log, this.homebridgeConfig.bridge.pin, this.config, this.api);
+    this.api.on('shutdown', () => this.hap.shutdown());
 
     // listen for websocket status events, connect and disconnect events, errors, etc.
     socket.on('websocket-status', (status) => {
