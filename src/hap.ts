@@ -65,11 +65,11 @@ export class Hap {
 
   /* GSH Supported types */
   types = {
-    Door: new Door(),
+    Door: new Door(this),
     Doorbell: new Doorbell(),
     Fan: new Fan(),
     Fanv2: new Fanv2(),
-    GarageDoorOpener: new GarageDoorOpener(),
+    GarageDoorOpener: new GarageDoorOpener(this),
     HeaterCooler: new HeaterCooler(this),
     HumiditySensor: new HumiditySensor(),
     Lightbulb: new Lightbulb(),
@@ -80,7 +80,7 @@ export class Hap {
     Television: new Television(this),
     TemperatureSensor: new TemperatureSensor(this),
     Thermostat: new Thermostat(this),
-    Window: new Window(),
+    Window: new Window(this),
     WindowCovering: new WindowCovering(),
     Speaker: this.dummy,
     InputSource: this.dummy,
@@ -164,6 +164,10 @@ export class Hap {
     this.accessoryFilterInverse = config.accessoryFilterInverse || false;
     this.accessorySerialFilter = config.accessorySerialFilter || [];
     this.instanceBlacklist = config.instanceDenylist || [];
+
+    if (config.requirePinForOpenClose && !config.twoFactorAuthPin) {
+      this.log.warn('Doors, windows and garage doors are set to require a pin code, but no pin code has been set. They will work without one.');
+    }
 
     if (config.combineSensors) {
       Object.keys(this.types).forEach(type => {
@@ -424,8 +428,7 @@ export class Hap {
         if (service) {
           this.log.debug(`Processing command ${command.execution[0].command} for ${device.id} and ${service.serviceName}`);
           // check if two factor auth is required, and if we have it
-          if (this.config.twoFactorAuthPin && this.types[service.type].twoFactorRequired
-            && this.types[service.type].is2faRequired(command)
+          if (this.config.twoFactorAuthPin && this.types[service.type].is2faRequired?.(command)
             && !(command.execution.length && command.execution[0].challenge
               && command.execution[0].challenge.pin === this.config.twoFactorAuthPin.toString()
             )

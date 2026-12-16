@@ -1,6 +1,7 @@
 import { CharacteristicType, ServiceType } from '@homebridge/hap-client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { Hap } from '../hap';
+import { Characteristic } from '../hap-types';
 import { PluginConfig } from '../interfaces';
 import { Log } from '../logger';
 
@@ -52,12 +53,7 @@ describe('heaterCooler', () => {
       // expect(response.attributes.commandOnlyOnOff).toBe(false);
       // expect(response.attributes.queryOnlyOnOff).toBe(false);
       expect(response.attributes.supportsFanSpeedPercent).toBeUndefined();
-      expect(response.attributes.availableThermostatModes).toBeDefined();
-      expect(response.attributes.availableThermostatModes).toContain('off');
-      expect(response.attributes.availableThermostatModes).toContain('heat');
-      expect(response.attributes.availableThermostatModes).toContain('cool');
-      expect(response.attributes.availableThermostatModes).toContain('heatcool');
-      expect(response.attributes.availableThermostatModes).not.toContain('auto');
+      expect(response.attributes.availableThermostatModes).toEqual(['off', 'heat', 'cool', 'heatcool']);
       expect(response.attributes.thermostatTemperatureUnit).toBeDefined();
       // await sleep(10000)
     });
@@ -75,12 +71,7 @@ describe('heaterCooler', () => {
       // expect(response.attributes.commandOnlyOnOff).toBe(false);
       // expect(response.attributes.queryOnlyOnOff).toBe(false);
       expect(response.attributes.supportsFanSpeedPercent).toBeUndefined();
-      expect(response.attributes.availableThermostatModes).toBeDefined();
-      expect(response.attributes.availableThermostatModes).toContain('off');
-      expect(response.attributes.availableThermostatModes).toContain('heat');
-      expect(response.attributes.availableThermostatModes).toContain('cool');
-      expect(response.attributes.availableThermostatModes).not.toContain('heatcool');
-      expect(response.attributes.availableThermostatModes).toContain('auto');
+      expect(response.attributes.availableThermostatModes).toEqual(['off', 'heat', 'cool', 'auto']);
       expect(response.attributes.thermostatTemperatureUnit).toBeDefined();
       // await sleep(10000)
     });
@@ -98,12 +89,7 @@ describe('heaterCooler', () => {
       // expect(response.attributes.commandOnlyOnOff).toBe(false);
       // expect(response.attributes.queryOnlyOnOff).toBe(false);
       expect(response.attributes.supportsFanSpeedPercent).toBe(true);
-      expect(response.attributes.availableThermostatModes).toBeDefined();
-      expect(response.attributes.availableThermostatModes).toContain('off');
-      expect(response.attributes.availableThermostatModes).toContain('heat');
-      expect(response.attributes.availableThermostatModes).toContain('cool');
-      expect(response.attributes.availableThermostatModes).toContain('heatcool');
-      expect(response.attributes.availableThermostatModes).not.toContain('auto');
+      expect(response.attributes.availableThermostatModes).toEqual(['off', 'heat', 'cool', 'heatcool']);
       expect(response.attributes.thermostatTemperatureUnit).toBeDefined();
       // await sleep(10000)
     });
@@ -124,12 +110,7 @@ describe('heaterCooler', () => {
         // expect(response.attributes.commandOnlyOnOff).toBe(false);
         // expect(response.attributes.queryOnlyOnOff).toBe(false);
         expect(response.attributes.supportsFanSpeedPercent).toBe(true);
-        expect(response.attributes.availableThermostatModes).toBeDefined();
-        expect(response.attributes.availableThermostatModes).toContain('off');
-        expect(response.attributes.availableThermostatModes).toContain('heat');
-        expect(response.attributes.availableThermostatModes).toContain('cool');
-        expect(response.attributes.availableThermostatModes).toContain('heatcool');
-        expect(response.attributes.availableThermostatModes).not.toContain('auto');
+        expect(response.attributes.availableThermostatModes).toEqual(['off', 'heat', 'cool', 'heatcool']);
         expect(response.attributes.thermostatTemperatureUnit).toBeDefined();
 
       });
@@ -171,6 +152,28 @@ describe('heaterCooler', () => {
         expect(response.thermostatTemperatureAmbient).toBeDefined();
         expect(response.currentFanSpeedPercent).toBeDefined();
         // await sleep(10000)
+      });
+
+      it.each([
+        [0, 0, { thermostatMode: 'off', thermostatTemperatureSetpoint: 25 }],
+        [0, 1, { thermostatMode: 'off', thermostatTemperatureSetpoint: 20 }],
+        [0, 2, { thermostatMode: 'off', thermostatTemperatureSetpoint: 25 }],
+        [1, 0, { thermostatMode: 'heatcool', thermostatTemperatureSetpointLow: 20, thermostatTemperatureSetpointHigh: 25 }],
+        [1, 1, { thermostatMode: 'heat', thermostatTemperatureSetpoint: 20 }],
+        [1, 2, { thermostatMode: 'cool', thermostatTemperatureSetpoint: 25 }],
+      ])('active %i, target state %i always has a setpoint', (active, target, expected) => {
+        const service = {
+          serviceCharacteristics: [
+            { uuid: Characteristic.Active, value: active },
+            { uuid: Characteristic.TargetHeaterCoolerState, value: target },
+            { uuid: Characteristic.CurrentTemperature, value: 22 },
+            { uuid: Characteristic.HeatingThresholdTemperature, value: 20, minValue: 0, maxValue: 25 },
+            { uuid: Characteristic.CoolingThresholdTemperature, value: 25, minValue: 10, maxValue: 35 },
+          ],
+        } as any;
+        expect(heaterCooler.query(service)).toMatchObject({ online: true, thermostatTemperatureAmbient: 22, ...expected });
+        expect((heaterCooler.sync({ ...heaterCoolerTemp, ...service }) as any).attributes.thermostatTemperatureRange)
+          .toEqual({ minThresholdCelsius: 10, maxThresholdCelsius: 35 });
       });
     });
 

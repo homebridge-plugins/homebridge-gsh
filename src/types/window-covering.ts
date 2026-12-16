@@ -15,14 +15,13 @@ export class WindowCovering extends ghToHap implements ghToHap_t {
         'action.devices.traits.OpenClose',
       ],
       attributes: {
-        openDirection: ['UP', 'DOWN'],
+        // no openDirection: HomeKit only has one position, and Google expects a separate one for each direction listed
       },
     });
   }
 
   query(service: ServiceType) {
     return {
-      on: true,
       online: true,
       openPercent: service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentPosition).value,
     };

@@ -193,7 +193,7 @@ describe('combine sensors', () => {
       expect(response).toBeDefined();
       expect(response.id).not.toBeDefined();
       expect(response.openPercent).toBeDefined();
-      expect(response.on).toBeDefined();
+      expect(response).not.toHaveProperty('on');
       expect(response.online).toBeDefined();
     });
   });
