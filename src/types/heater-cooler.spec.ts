@@ -173,7 +173,7 @@ describe('heaterCooler', () => {
         } as any;
         expect(heaterCooler.query(service)).toMatchObject({ online: true, thermostatTemperatureAmbient: 22, ...expected });
         expect((heaterCooler.sync({ ...heaterCoolerTemp, ...service }) as any).attributes.thermostatTemperatureRange)
-          .toEqual({ minThresholdCelsius: 0, maxThresholdCelsius: 35 });
+          .toEqual({ minThresholdCelsius: 10, maxThresholdCelsius: 35 });
       });
     });
 

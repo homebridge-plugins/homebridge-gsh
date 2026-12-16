@@ -5,7 +5,7 @@ import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseComma
 import { Characteristic } from '../hap-types.js';
 import { Hap } from '../hap.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
-import { thermostatTemperatureRange } from './thermostatRange.js';
+import { acceptsTemperature, thermostatTemperatureRange } from './thermostatRange.js';
 
 /**
  * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/acunit
@@ -102,6 +102,10 @@ export class HeaterCooler extends ghToHap implements ghToHap_t {
     return response;
   }
 
+  private outOfRange(service: ServiceType, temperature: number | string): SmartHomeV1ExecuteResponseCommands {
+    return { ids: [service.uniqueId], status: 'ERROR', errorCode: 'valueOutOfRange', debugString: `temperature out of range ${temperature}` };
+  }
+
   async execute(service: ServiceType, command: SmartHomeV1ExecuteRequestCommands): Promise<SmartHomeV1ExecuteResponseCommands> {
     if (!command.execution.length) {
       return { ids: [service.uniqueId], status: 'ERROR', debugString: 'missing command' };
@@ -126,16 +130,32 @@ export class HeaterCooler extends ghToHap implements ghToHap_t {
         return { ids: [service.uniqueId], status: 'SUCCESS' };
       }
       case ('action.devices.commands.ThermostatTemperatureSetpoint'): {
+        const temperature = command.execution[0].params.thermostatTemperatureSetpoint;
+        const cooling = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CoolingThresholdTemperature);
+        const heating = service.serviceCharacteristics.find(x => x.uuid === Characteristic.HeatingThresholdTemperature);
+        const isHeating = service.serviceCharacteristics.find(x => x.uuid === Characteristic.TargetHeaterCoolerState)?.value === 1;
 
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.CoolingThresholdTemperature).setValue(command.execution[0].params.thermostatTemperatureSetpoint);
-
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.HeatingThresholdTemperature).setValue(command.execution[0].params.thermostatTemperatureSetpoint);
+        // the temperature has to suit the mode in use, a device without that mode's setting uses its other one
+        const inUse = isHeating ? heating ?? cooling : cooling ?? heating;
+        if (!acceptsTemperature(inUse, temperature)) {
+          return this.outOfRange(service, temperature);
+        }
+        for (const threshold of [cooling, heating]) {
+          if (acceptsTemperature(threshold, temperature)) {
+            await threshold.setValue(temperature);
+          }
+        }
         return { ids: [service.uniqueId], status: 'SUCCESS' };
       }
       case ('action.devices.commands.ThermostatTemperatureSetRange'): {
-
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.CoolingThresholdTemperature).setValue(command.execution[0].params.thermostatTemperatureSetpointHigh);
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.HeatingThresholdTemperature).setValue(command.execution[0].params.thermostatTemperatureSetpointLow);
+        const { thermostatTemperatureSetpointHigh: high, thermostatTemperatureSetpointLow: low } = command.execution[0].params;
+        const cooling = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CoolingThresholdTemperature);
+        const heating = service.serviceCharacteristics.find(x => x.uuid === Characteristic.HeatingThresholdTemperature);
+        if (!acceptsTemperature(cooling, high) || !acceptsTemperature(heating, low)) {
+          return this.outOfRange(service, `${low} - ${high}`);
+        }
+        await cooling.setValue(high);
+        await heating.setValue(low);
         return { ids: [service.uniqueId], status: 'SUCCESS' };
       }
       case ('action.devices.commands.SetFanSpeed'): {

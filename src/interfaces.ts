@@ -9,6 +9,7 @@ export interface PluginConfig extends PlatformConfig {
   debug?: boolean;
   twoFactorAuthPin: string;
   disablePinCodeRequirement?: boolean;
+  requirePinForOpenClose?: boolean;
   instanceBlacklist?: Array<string>;
   accessoryFilter?: Array<string>;
   accessoryFilterInverse?: boolean;

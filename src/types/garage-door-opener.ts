@@ -1,6 +1,7 @@
 import { ServiceType } from '@homebridge/hap-client';
 import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseCommands, SmartHomeV1SyncDevices } from 'actions-on-google';
 import { Characteristic } from '../hap-types.js';
+import { Hap } from '../hap.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
 /**
@@ -8,6 +9,12 @@ import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
  */
 export class GarageDoorOpener extends ghToHap implements ghToHap_t {
   public twoFactorRequired = true;
+
+  constructor(
+    private hap?: Hap,
+  ) {
+    super();
+  }
 
   sync(service: ServiceType): SmartHomeV1SyncDevices {
 
@@ -60,7 +67,8 @@ export class GarageDoorOpener extends ghToHap implements ghToHap_t {
 
     switch (command.execution[0].command) {
       case ('action.devices.commands.OpenClose'): {
-        if (command.execution[0].params.openPercent > 0) {
+        // opening always needs the pin, closing only when that setting is on
+        if (command.execution[0].params.openPercent > 0 || this.hap?.config.requirePinForOpenClose) {
           return true;
         }
       }

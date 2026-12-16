@@ -6,6 +6,7 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 
 ### Changes
 
+- New optional setting, off by default: require the pin code to open or close doors and windows, and to close garage doors.
 - Devices now show as offline in Google Home when Homebridge shuts down, and come back once it has restarted and synced. They will briefly show as offline during a normal restart. #127
 
 ### Fixes
@@ -15,7 +16,7 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 - Fix "Something went wrong" in the Google Home app for lights with color temperature. #121
 - Fan speed percentages are now reported to Google as whole numbers. #121
 - Thermostat and heater/cooler modes are now sent to Google as a list, the format Google asks for.
-- TVs no longer offer app switching to Google, which never worked because no apps were listed.
+- App switching now works for TVs that list their apps in HomeKit. Other TVs no longer offer it to Google.
 - Temperature sensors now tell Google the range they can measure, which Google requires.
 - Security systems, doors, garage doors, windows and blinds no longer send Google an "on" state, which isn't valid for them.
 - Security systems now always send Google an arm level, which Google requires even when disarmed.
@@ -23,6 +24,7 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 - Heater/coolers now send Google a target temperature even when they are off.
 - Thermostats and heater/coolers now tell Google the temperatures they support, so it doesn't offer settings they can't reach.
 - Doors, garage doors, windows and blinds no longer tell Google they open in two directions, because HomeKit only has one position for them.
+- Heater/coolers now tell Google when a temperature is out of range, instead of reporting success without changing anything.
 - Garage doors now tell Google they can only be fully open or fully closed, so it doesn't ask for a percentage.
 
 ## v4.2.0 (2026-10-17)

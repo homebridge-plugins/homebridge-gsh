@@ -6,6 +6,9 @@ import { Characteristic, Service } from '../hap-types.js';
 import { Hap } from '../hap.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
+// Characteristic.InputSourceType.APPLICATION
+const INPUT_SOURCE_TYPE_APPLICATION = 10;
+
 /**
  * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/tv
  */
@@ -26,6 +29,7 @@ export class Television extends ghToHap implements ghToHap_t {
         channels: [],
         lastChannel: undefined,
         inputs: [],
+        apps: [],
       };
     }
     const instance = this.instances[service.uniqueId];
@@ -66,6 +70,8 @@ export class Television extends ghToHap implements ghToHap_t {
         instance.inputs.push(c);
       }
     }
+    // HomeKit lists a TV's apps as inputs of type APPLICATION. They stay available as inputs too.
+    instance.apps = instance.inputs.filter(x => x.InputSourceType === INPUT_SOURCE_TYPE_APPLICATION);
     instance.lastChannel = instance.channels[0]?.Identifier;    // need to keep between syncing?
     // console.log(`${service.type}: ${service.instance.username}, aid:${service.aid}, iid:${service.iid}, name: ${service.serviceName}`);
     // console.log(`channels: ${JSON.stringify(this.instances[service.uniqueId].channels, null, 2)}`);
@@ -151,6 +157,20 @@ export class Television extends ghToHap implements ghToHap_t {
         });
       }
     }
+    if (instance.apps.length > 0) {
+      traits.push('action.devices.traits.AppSelector');
+      attributes.availableApplications = instance.apps.map(x => ({
+        key: x.serviceName,
+        names: [
+          {
+            lang: 'en',
+            name_synonym: [
+              x.ConfiguredName,
+            ],
+          },
+        ],
+      }));
+    }
     // console.log(JSON.stringify(traits, null, 2));
     // console.log(JSON.stringify(attributes, null, 2));
 
@@ -183,6 +203,10 @@ export class Television extends ghToHap implements ghToHap_t {
       }
       if (instance.inputs.length > 0) {
         response.currentInput = instance.inputs.find(x => x.Identifier === cActive.value)?.serviceName ?? '_tv';
+      }
+      if (instance.apps.length > 0) {
+        // Google requires this state, so it's empty while the TV shows something that isn't an app
+        response.currentApplication = instance.apps.find(x => x.Identifier === cActive.value)?.serviceName ?? '';
       }
     }
     const cState = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentMediaState);
@@ -312,6 +336,21 @@ export class Television extends ghToHap implements ghToHap_t {
           return { ids: [service.uniqueId], status: 'SUCCESS', states: { currentInput: c.serviceName } };
         }
         return { ids: [service.uniqueId], status: 'ERROR', 'errorCode': 'unsupportedInput', debugString: `unknown command ${command.execution[0].command}` };
+      }
+      case ('action.devices.commands.appSelect'): {
+        const { newApplication, newApplicationName } = command.execution[0].params ?? {};
+        const app = instance.apps.find(x => newApplication
+          ? x.serviceName === newApplication
+          : x.ConfiguredName.toLowerCase() === newApplicationName?.toLowerCase());
+        if (!app) {
+          return { ids: [service.uniqueId], status: 'ERROR', errorCode: 'noAvailableApp', debugString: `unknown app ${newApplication ?? newApplicationName}` };
+        }
+        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.ActiveIdentifier).setValue(app.Identifier);
+        return { ids: [service.uniqueId], status: 'SUCCESS', states: { currentApplication: app.serviceName, currentInput: app.serviceName } };
+      }
+      case ('action.devices.commands.appInstall'):
+      case ('action.devices.commands.appSearch'): {   // HomeKit can't install or search for apps
+        return { ids: [service.uniqueId], status: 'ERROR', errorCode: 'functionNotSupported', debugString: `unsupported command ${command.execution[0].command}` };
       }
       case ('action.devices.commands.NextInput'): {
         let c = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ActiveIdentifier).value as number;

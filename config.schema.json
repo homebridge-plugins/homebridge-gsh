@@ -41,6 +41,11 @@
         "title": "Disable Pin Code Requirement",
         "type": "boolean"
       },
+      "requirePinForOpenClose": {
+        "title": "Require Pin Code for Doors and Windows",
+        "type": "boolean",
+        "default": false
+      },
       "debug": {
         "title": "Enable Debug Logging",
         "type": "boolean"
@@ -137,6 +142,13 @@
         },
         {
           "key": "disablePinCodeRequirement"
+        },
+        {
+          "type": "help",
+          "helpvalue": "<em class='primary-text'>Opening a garage door always asks for your pin code. Check the box below to also ask for it when closing a garage door, and when opening or closing doors and windows.</em>"
+        },
+        {
+          "key": "requirePinForOpenClose"
         },
         {
           "type": "help",

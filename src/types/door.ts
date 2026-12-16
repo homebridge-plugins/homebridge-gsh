@@ -1,12 +1,19 @@
 import { ServiceType } from '@homebridge/hap-client';
 import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseCommands } from 'actions-on-google';
 import { Characteristic } from '../hap-types.js';
+import { Hap } from '../hap.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
 /**
  * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/door
  */
 export class Door extends ghToHap implements ghToHap_t {
+  constructor(
+    private hap?: Hap,
+  ) {
+    super();
+  }
+
   sync(service: ServiceType) {
 
     return this.createSyncData(service, {
@@ -23,6 +30,11 @@ export class Door extends ghToHap implements ghToHap_t {
       online: true,
       openPercent: service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentPosition).value,
     };
+  }
+
+  is2faRequired(command: SmartHomeV1ExecuteRequestCommands): boolean {
+    return !!this.hap?.config.requirePinForOpenClose
+      && command.execution[0]?.command === 'action.devices.commands.OpenClose';
   }
 
   async execute(service: ServiceType, command: SmartHomeV1ExecuteRequestCommands): Promise<SmartHomeV1ExecuteResponseCommands> {
