@@ -13,9 +13,7 @@ describe('window', () => {
       expect(response.traits).not.toContain('action.devices.traits.Brightness');
       expect(response.traits).not.toContain('action.devices.traits.ColorSetting');
       expect(response.attributes).toBeDefined();
-      expect(response.attributes.openDirection).toBeDefined();
-      expect(response.attributes.openDirection).toContain('LEFT');
-      expect(response.attributes.openDirection).toContain('RIGHT');
+      expect(response.attributes.openDirection).toBeUndefined();
       expect(response.name).toBeDefined();
       // await sleep(10000)
     });
@@ -24,7 +22,7 @@ describe('window', () => {
     it('window with On/Off only', async () => {
       const response = window.query(windowServiceOnOff);
       expect(response).toBeDefined();
-      expect(response.on).toBeDefined();
+      expect(response).not.toHaveProperty('on');
       expect(response.online).toBeDefined();
       // await sleep(10000)
     });

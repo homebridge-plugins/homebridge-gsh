@@ -5,6 +5,7 @@ import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseComma
 import { Characteristic } from '../hap-types.js';
 import { Hap } from '../hap.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
+import { thermostatTemperatureRange } from './thermostatRange.js';
 
 /**
  * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/acunit
@@ -33,10 +34,11 @@ export class HeaterCooler extends ghToHap implements ghToHap_t {
     ];
 
     const attributes: any = {
-      availableThermostatModes: availableThermostatModes.join(','),
+      availableThermostatModes,
       thermostatTemperatureUnit: this.hap.config.forceFahrenheit
         ? 'F'
         : service.serviceCharacteristics.find(x => x.uuid === Characteristic.TemperatureDisplayUnits)?.value ? 'F' : 'C',
+      ...thermostatTemperatureRange(service, [Characteristic.CoolingThresholdTemperature, Characteristic.HeatingThresholdTemperature]),
       // commandOnlyOnOff: false,
       // queryOnlyOnOff: false,
     };
@@ -85,6 +87,11 @@ export class HeaterCooler extends ghToHap implements ghToHap_t {
         response.thermostatMode = 'heatcool';
         response.thermostatTemperatureSetpointLow = service.serviceCharacteristics.find(x => x.uuid === Characteristic.HeatingThresholdTemperature).value;
         response.thermostatTemperatureSetpointHigh = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CoolingThresholdTemperature).value;
+      } else {
+        // Google requires a setpoint even when the device is off
+        response.thermostatTemperatureSetpoint = service.serviceCharacteristics.find(x => x.uuid === (
+          targetHeatingCoolingState === 1 ? Characteristic.HeatingThresholdTemperature : Characteristic.CoolingThresholdTemperature
+        )).value;
       }
     }
 

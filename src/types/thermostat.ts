@@ -5,6 +5,7 @@ import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseComma
 import { Characteristic } from '../hap-types.js';
 import { Hap } from '../hap.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
+import { thermostatTemperatureRange } from './thermostatRange.js';
 
 /**
  * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/thermostat
@@ -32,10 +33,11 @@ export class Thermostat extends ghToHap implements ghToHap_t {
         'action.devices.traits.TemperatureSetting',
       ],
       attributes: {
-        availableThermostatModes: availableThermostatModes.join(','),
+        availableThermostatModes,
         thermostatTemperatureUnit: this.hap.config.forceFahrenheit
           ? 'F'
           : service.serviceCharacteristics.find(x => x.uuid === Characteristic.TemperatureDisplayUnits).value ? 'F' : 'C',
+        ...thermostatTemperatureRange(service, [Characteristic.TargetTemperature]),
       },
     });
   }
@@ -62,13 +64,13 @@ export class Thermostat extends ghToHap implements ghToHap_t {
     // check if device reports CoolingThresholdTemperature and HeatingThresholdTemperature
     if (service.serviceCharacteristics.find(x => x.uuid === Characteristic.CoolingThresholdTemperature)
       && service.serviceCharacteristics.find(x => x.uuid === Characteristic.HeatingThresholdTemperature)) {
-      // translate mode
+      // Google accepts either a single setpoint or a low/high pair, never both
       if (response.thermostatMode === 'auto') {
         response.thermostatMode = 'heatcool';
+        delete response.thermostatTemperatureSetpoint;
+        response.thermostatTemperatureSetpointLow = service.serviceCharacteristics.find(x => x.uuid === Characteristic.HeatingThresholdTemperature).value;
+        response.thermostatTemperatureSetpointHigh = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CoolingThresholdTemperature).value;
       }
-
-      response.thermostatTemperatureSetpointLow = service.serviceCharacteristics.find(x => x.uuid === Characteristic.HeatingThresholdTemperature).value;
-      response.thermostatTemperatureSetpointHigh = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CoolingThresholdTemperature).value;
     }
 
     return response;

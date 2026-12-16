@@ -17,7 +17,9 @@ export class GarageDoorOpener extends ghToHap implements ghToHap_t {
         'action.devices.traits.OpenClose',
       ],
       attributes: {
-        openDirection: ['UP', 'DOWN'],
+        // HomeKit garage doors can only be fully open or fully closed
+        discreteOnlyOpenClose: true,
+        // no openDirection: HomeKit only has one position, and Google expects a separate one for each direction listed
       },
     });
   }
@@ -32,7 +34,6 @@ export class GarageDoorOpener extends ghToHap implements ghToHap_t {
     const openPercent = [100, 0, 50, 50, 50, 50][currentDoorState];
 
     return {
-      on: true,
       online: true,
       openPercent,
     } as any;

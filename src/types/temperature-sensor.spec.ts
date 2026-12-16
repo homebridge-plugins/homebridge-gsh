@@ -39,6 +39,19 @@ const temperatureSensor = new TemperatureSensor(hap);
 
 describe('temperatureSensor', () => {
   describe('sync message', () => {
+    it.each([
+      ['its own range', { minValue: -40, maxValue: 60 }, { minThresholdCelsius: -40, maxThresholdCelsius: 60 }],
+      ['a default range', { minValue: undefined, maxValue: undefined }, { minThresholdCelsius: -270, maxThresholdCelsius: 100 }],
+    ])('reports %s', (_, limits, temperatureRange) => {
+      const service: any = {
+        ...temperatureSensorTemp,
+        serviceCharacteristics: temperatureSensorTemp.serviceCharacteristics
+          .map(x => x.type === 'CurrentTemperature' ? { ...x, ...limits } : x),
+      };
+      const response: any = temperatureSensor.sync(service);
+      expect(response.attributes.temperatureRange).toEqual(temperatureRange);
+    });
+
     it('temperatureSensor', async () => {
       const response: any = temperatureSensor.sync(temperatureSensorTemp);
       expect(response).toBeDefined();
@@ -56,6 +69,7 @@ describe('temperatureSensor', () => {
       expect(response.attributes).toBeDefined();
       expect(response.attributes.queryOnlyTemperatureControl).toBeDefined();
       expect(response.attributes.temperatureUnitForUX).toBeDefined();
+      expect(response.attributes.temperatureRange).toEqual({ minThresholdCelsius: -100, maxThresholdCelsius: 100 });
       // await sleep(10000)
     });
     it('temperatureSensor - No Service Name', async () => {

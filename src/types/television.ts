@@ -76,7 +76,6 @@ export class Television extends ghToHap implements ghToHap_t {
       'action.devices.traits.MediaState',
       //'action.devices.traits.Modes',
       //'action.devices.traits.Toggles',
-      'action.devices.traits.AppSelector',
       'action.devices.traits.TransportControl',
     ];
     const attributes = {
@@ -85,7 +84,6 @@ export class Television extends ghToHap implements ghToHap_t {
       supportActivityState: service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentMediaState) ? true : false,
       supportPlaybackState: service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentMediaState) ? true : false,
     } as any;
-    attributes.availableApplications = [];
     attributes.transportControlSupportedCommands = [];
     if (service.serviceCharacteristics.find(x => x.uuid === Characteristic.RemoteKey)) {
       attributes.transportControlSupportedCommands = [

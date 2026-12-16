@@ -26,8 +26,22 @@ describe('securitySystem', () => {
       expect(response).toBeDefined();
       expect(response.online).toBeDefined();
       expect(response.isArmed).toBeDefined();
+      expect(response).not.toHaveProperty('on');
 
       // await sleep(10000)
+    });
+
+    it.each([
+      [0, true, 'HOME'],
+      [1, true, 'AWAY'],
+      [2, true, 'NIGHT'],
+      [3, false, 'HOME'],
+    ])('current state %i always has an arm level', (value, isArmed, currentArmLevel) => {
+      const service = {
+        ...securitySystemServiceOnOff,
+        serviceCharacteristics: [{ uuid: Characteristic.SecuritySystemCurrentState, value }],
+      } as any;
+      expect(securitySystem.query(service)).toEqual({ online: true, isArmed, currentArmLevel });
     });
   });
 
@@ -45,6 +59,7 @@ describe('securitySystem', () => {
       expect(response).toBeDefined();
       expect(response.ids).toBeDefined();
       expect(response.status).toBe('SUCCESS');
+      expect(response.states).toEqual({ isArmed: false, currentArmLevel: 'HOME' });
       // await sleep(10000)
     });
 

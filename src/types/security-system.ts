@@ -62,7 +62,6 @@ export class SecuritySystem extends ghToHap implements ghToHap_t {
     const availableSystemCurrentStates = ['HOME', 'AWAY', 'NIGHT', 'OFF'];
 
     const response = {
-      on: true,
       online: true,
       //  status: 'SUCCESS',
     } as any;
@@ -73,6 +72,8 @@ export class SecuritySystem extends ghToHap implements ghToHap_t {
 
     if (currentArmLevel === 'OFF') {
       response.isArmed = false;
+      // Google requires an arm level even when the system is disarmed
+      response.currentArmLevel = 'HOME';
     } else {
       response.isArmed = true;
       response.currentArmLevel = currentArmLevel;
@@ -107,7 +108,7 @@ export class SecuritySystem extends ghToHap implements ghToHap_t {
 
         const states = {
           isArmed: command.execution[0].params.arm,
-          currentArmLevel: command.execution[0].params.armLevel,
+          currentArmLevel: command.execution[0].params.arm ? command.execution[0].params.armLevel : 'HOME',
         };
         return { ids: [service.uniqueId], status: 'SUCCESS', states };
       }

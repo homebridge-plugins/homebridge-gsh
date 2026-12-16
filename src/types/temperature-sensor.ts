@@ -15,6 +15,8 @@ export class TemperatureSensor extends ghToHap implements ghToHap_t {
   }
 
   sync(service: ServiceType): SmartHomeV1SyncDevices {
+    const temperature = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentTemperature);
+
     return this.createSyncData(service, {
       type: 'action.devices.types.SENSOR',
       traits: [
@@ -22,6 +24,11 @@ export class TemperatureSensor extends ghToHap implements ghToHap_t {
       ],
       attributes: {
         queryOnlyTemperatureControl: true,
+        // required by Google, even for a sensor that can't be set
+        temperatureRange: {
+          minThresholdCelsius: temperature?.minValue ?? -270,
+          maxThresholdCelsius: temperature?.maxValue ?? 100,
+        },
         temperatureUnitForUX: this.hap.config.forceFahrenheit ? 'F' : 'C',
       },
     });

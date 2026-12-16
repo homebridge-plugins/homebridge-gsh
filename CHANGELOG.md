@@ -14,6 +14,16 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 - Google is now told when an accessory doesn't respond to a command, instead of getting an unspecified error. #121
 - Fix "Something went wrong" in the Google Home app for lights with color temperature. #121
 - Fan speed percentages are now reported to Google as whole numbers. #121
+- Thermostat and heater/cooler modes are now sent to Google as a list, the format Google asks for.
+- TVs no longer offer app switching to Google, which never worked because no apps were listed.
+- Temperature sensors now tell Google the range they can measure, which Google requires.
+- Security systems, doors, garage doors, windows and blinds no longer send Google an "on" state, which isn't valid for them.
+- Security systems now always send Google an arm level, which Google requires even when disarmed.
+- Thermostats now send Google either one target temperature or a low/high range, never both.
+- Heater/coolers now send Google a target temperature even when they are off.
+- Thermostats and heater/coolers now tell Google the temperatures they support, so it doesn't offer settings they can't reach.
+- Doors, garage doors, windows and blinds no longer tell Google they open in two directions, because HomeKit only has one position for them.
+- Garage doors now tell Google they can only be fully open or fully closed, so it doesn't ask for a percentage.
 
 ## v4.2.0 (2026-10-17)
 
