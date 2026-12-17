@@ -4,7 +4,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const FALLBACK_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+const FALLBACK_JPEG = Buffer.from(
+  '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAA' +
+    'AAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+  'base64');
 import type { API, PlatformAccessory } from 'homebridge';
 import { Buffer } from 'node:buffer';
 import http from 'node:http';
@@ -78,7 +81,8 @@ export const DEFAULT_GSH_25_DEVICES: GshShowcaseDevice[] = [
   { id: 'gsh_doorbell', name: 'GSH Nest Doorbell', room: 'Entrance', kind: 'doorbell', hapService: 'Doorbell', detected: false, pos3d: [0.2, 1.4, 1.9] },
   { id: 'gsh_occupancy', name: 'GSH Radar Presence', room: 'Living Room', kind: 'occupancy',
     hapService: 'OccupancySensor', detected: true, pos3d: [-2.4, 2.3, 0.2] },
-  { id: 'gsh_motion', name: 'GSH Driveway Camera', room: 'Driveway', kind: 'camera', hapService: 'MotionSensor', hapNote: 'CameraStream / Motion', detected: false, pos3d: [6.05, 2.52, 2.02] },
+  { id: 'gsh_motion', name: 'GSH Driveway Camera', room: 'Driveway', kind: 'camera', hapService: 'MotionSensor', hapNote: 'CameraStream / Motion',
+    detected: false, pos3d: [6.05, 2.52, 2.02] },
   { id: 'gsh_contact', name: 'GSH Patio Contact', room: 'Living Room', kind: 'contact',
     hapService: 'ContactSensor', detected: false, pos3d: [-4.8, 1.6, 1.8] },
   { id: 'gsh_leak', name: 'GSH Laundry Leak', room: 'Hall / Bath', kind: 'leak', hapService: 'LeakSensor', detected: false, pos3d: [-1.2, 0.3, -4.1] },
@@ -200,7 +204,8 @@ export class Gsh3DShowcasePlatform {
       const svcType = this.serviceForKind(dev.kind);
       const svc = acc.getService(svcType) || acc.addService(svcType, dev.name);
       this.bindHapService(svc, dev);
-      if ((dev.kind === 'camera' || dev.kind === 'doorbell') && (this.api.hap as any).CameraController && typeof (acc as any).configureController === 'function') {
+      if ((dev.kind === 'camera' || dev.kind === 'doorbell') && (this.api.hap as any).CameraController
+        && typeof (acc as any).configureController === 'function') {
         this.attachHapCameraController(acc, dev);
       }
       this.svcMap.set(dev.id, svc);
@@ -277,7 +282,11 @@ export class Gsh3DShowcasePlatform {
           if (request.type === 'start' && sess) {
             const jpgPath = path.join(this.frameTmpDir, `twin_gsh_${sess.kind}.jpg`);
             if (!fs.existsSync(jpgPath)) {
-              try { fs.writeFileSync(jpgPath, this.latestCamFrames.get(sess.kind) || FALLBACK_JPEG); } catch {}
+              try {
+                fs.writeFileSync(jpgPath, this.latestCamFrames.get(sess.kind) || FALLBACK_JPEG);
+              } catch {
+                // ignore
+              }
             }
             const v = request.video || {};
             const w = Math.min(1280, Number(v.width) || 640);
@@ -294,10 +303,16 @@ export class Gsh3DShowcasePlatform {
                 `srtp://${sess.targetAddress}:${sess.targetVideoPort}?rtcpport=${sess.targetVideoPort}&pkt_size=1316`,
               ], { stdio: 'ignore' });
               sess.proc.on('error', () => {});
-            } catch {}
+            } catch {
+              // ignore
+            }
           } else if (request.type === 'stop') {
             if (sess?.proc) {
-              try { sess.proc.kill('SIGKILL'); } catch {}
+              try {
+                sess.proc.kill('SIGKILL');
+              } catch {
+                // ignore
+              }
             }
             this.activeStreams.delete(sessionId);
           }
@@ -319,7 +334,9 @@ export class Gsh3DShowcasePlatform {
         },
       });
       acc.configureController(controller);
-    } catch {}
+    } catch {
+      // ignore
+    }
   }
 
   private bindHapService(svc: any, dev: GshShowcaseDevice): void {
@@ -329,7 +346,11 @@ export class Gsh3DShowcasePlatform {
     /* [DOORBELL_RING_PUSH_V1] */
     if (dev.kind === 'doorbell') {
       if (dev.detected) {
-        try { svc.updateCharacteristic(C.ProgrammableSwitchEvent, 0); } catch {}
+        try {
+          svc.updateCharacteristic(C.ProgrammableSwitchEvent, 0);
+        } catch {
+          // ignore
+        }
       }
       return;
     }
@@ -523,7 +544,9 @@ data: ${JSON.stringify(data)}
             this.latestCamFrames.set(kind, buf);
             try {
               fs.writeFileSync(path.join(this.frameTmpDir, `twin_gsh_${kind}.jpg`), buf);
-            } catch {}
+            } catch {
+              // ignore
+            }
           }
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: true }));

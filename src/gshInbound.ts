@@ -464,9 +464,11 @@ export class GshInboundManager {
       await fs.ensureDir(path.dirname(this.authPath));
       await fs.writeJson(this.authPath, this.authBundle, { spaces: 2 });
       await fs.writeJson(path.join(path.dirname(this.authPath), 'gsh-duplex-health.json'), {
-        ecosystem: 'google_sh', status: 'healthy', detail: 'Google OAuth2 token refreshed & persisted', updatedAt: new Date().toISOString()
+        ecosystem: 'google_sh', status: 'healthy', detail: 'Google OAuth2 token refreshed & persisted', updatedAt: new Date().toISOString(),
       }, { spaces: 2 });
-    } catch {}
+    } catch {
+      // ignore
+    }
     return this.authBundle.accessToken!;
   }
 
@@ -619,7 +621,8 @@ export class GshInboundManager {
       executeWebhookUrl: seed.executeWebhookUrl || this.authBundle.webhookUrl,
       capabilities: {
         brightness: category === 'LIGHT' && (traits.some((t) => t.includes('brightness')) || rawSeedState.brightness !== undefined),
-        colorHsv: category === 'LIGHT' && (traits.some((t) => t.includes('colorsetting')) && seed.attributes?.colorModel === 'hsv' || rawSeedState.hue !== undefined),
+        colorHsv: category === 'LIGHT' && (traits.some((t) => t.includes('colorsetting')) && seed.attributes?.colorModel === 'hsv'
+          || rawSeedState.hue !== undefined),
         colorTemp: category === 'LIGHT' && (Boolean(seed.attributes?.colorTemperatureRange) || rawSeedState.colorTempK !== undefined),
         fanSpeedSteps: Number(seed.attributes?.maxFanSpeedSteps) || undefined,
         fanSwing: traits.some((t) => t.includes('swing') || t.includes('toggles')) || rawSeedState.fanSwing !== undefined,
@@ -642,18 +645,21 @@ export class GshInboundManager {
         thermostatMode: (String(st.thermostatMode || existing?.state.thermostatMode || 'OFF').toUpperCase()) as any,
         fanSpeedPct: typeof st.fanSpeedPct === 'number' ? st.fanSpeedPct : (existing?.state.fanSpeedPct ?? 100),
         fanSwing: st.fanSwing !== undefined ? Boolean(st.fanSwing) : (existing?.state.fanSwing ?? false),
-        outletInUse: st.outletInUse !== undefined ? Boolean(st.outletInUse) : (st.on !== undefined ? Boolean(st.on) : (existing?.state.outletInUse ?? existing?.state.on ?? false)),
+        outletInUse: st.outletInUse !== undefined ? Boolean(st.outletInUse) : (st.on !== undefined ? Boolean(st.on) : (existing?.state.outletInUse
+          ?? existing?.state.on ?? false)),
         locked: st.isLocked !== undefined ? Boolean(st.isLocked) : (st.locked !== undefined ? Boolean(st.locked) : (existing?.state.locked ?? true)),
         jammed: Boolean(st.isJammed ?? existing?.state.jammed ?? false),
         openPercent: typeof st.openPercent === 'number' ? st.openPercent : (existing?.state.openPercent ?? 0),
         armedState: (st.armedState || existing?.state.armedState || 'DISARMED') as any,
         motionDetected: st.motionDetected !== undefined ? Boolean(st.motionDetected) : (existing?.state.motionDetected ?? false),
         occupancyDetected: st.occupancyDetected !== undefined ? Boolean(st.occupancyDetected) : (existing?.state.occupancyDetected ?? false),
-        contactOpen: st.contactOpen !== undefined ? Boolean(st.contactOpen) : (st.openPercent !== undefined ? Number(st.openPercent) > 0 : (existing?.state.contactOpen ?? false)),
+        contactOpen: st.contactOpen !== undefined ? Boolean(st.contactOpen) : (st.openPercent !== undefined ? Number(st.openPercent) > 0 : (
+          existing?.state.contactOpen ?? false)),
         leakDetected: Boolean(st.leakDetected ?? existing?.state.leakDetected ?? false),
         smokeDetected: Boolean(st.smokeDetected ?? existing?.state.smokeDetected ?? false),
         coDetected: Boolean(st.coDetected ?? existing?.state.coDetected ?? false),
-        humidityPct: typeof st.humidityAmbientPercent === 'number' ? st.humidityAmbientPercent : (typeof st.humidityPct === 'number' ? st.humidityPct : (existing?.state.humidityPct ?? 50)),
+        humidityPct: typeof st.humidityAmbientPercent === 'number' ? st.humidityAmbientPercent : (typeof st.humidityPct === 'number' ? st.humidityPct : (
+          existing?.state.humidityPct ?? 50)),
         lux: typeof st.lux === 'number' ? st.lux : (existing?.state.lux ?? 100),
         batteryPct: typeof st.batteryPct === 'number' ? st.batteryPct : (existing?.state.batteryPct ?? 100),
         snapshotUrl: st.snapshotUrl || existing?.state.snapshotUrl,
@@ -1243,13 +1249,17 @@ export class GshInboundManager {
         headers: { Authorization: `Bearer ${freshToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: sdmCmd, params: sdmParams }),
       });
-      if (retryRes.ok) return;
+      if (retryRes.ok) {
+        return;
+      }
       try {
         await fs.writeJson(path.join(path.dirname(this.authPath), 'gsh-duplex-health.json'), {
           ecosystem: 'google_sh', status: 'relink_required',
-          detail: `Google SDM rejected refresh token (HTTP ${retryRes.status})`, updatedAt: new Date().toISOString()
+          detail: `Google SDM rejected refresh token (HTTP ${retryRes.status})`, updatedAt: new Date().toISOString(),
         }, { spaces: 2 });
-      } catch {}
+      } catch {
+        // ignore
+      }
       throw new Error(`SDM executeCommand failed after token refresh (HTTP ${retryRes.status})`);
     }
     if (!res.ok) {
