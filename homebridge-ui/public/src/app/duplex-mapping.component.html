@@ -1,0 +1,186 @@
+<div class="studio">
+  <div class="top-bar">
+    <div>
+      <h4 class="brand-title">
+        <span>Google Home</span>
+        <span class="ico-flow">{{ pluginConfig?.inbound ? '&harr;' : '&larr;' }}</span>
+        <span>HomeKit Duplex Studio</span>
+        <span class="status-pill"><span class="status-dot"></span><span>{{ sdmLinked ? 'Nest SDM Live' : 'Cloud Relay Live' }}</span></span>
+      </h4>
+      <div class="sub-line">Auto-maps 82 Google Home &amp; Nest SDM types across 25+ Apple HomeKit services with zero duplicate loops.</div>
+    </div>
+
+    <div class="mode-seg" role="group" aria-label="Sync Direction Mode">
+      <button type="button" class="mode-btn" [class.active-out]="!pluginConfig?.inbound" (click)="setDuplexMode(false)">
+        Outbound (HB &rarr; Google)
+      </button>
+      <button type="button" class="mode-btn" [class.active-dup]="pluginConfig?.inbound" (click)="setDuplexMode(true)">
+        Bidirectional (HB &harr; Google)
+      </button>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div>
+        <div class="kpi-num" style="color:#4285f4;">{{ inboundDevices.length }}</div>
+        <div class="kpi-lbl">Google &rarr; HomeKit Active</div>
+      </div>
+      <div class="dev-ico" [innerHTML]="iconSvg('LIGHT')"></div>
+    </div>
+    <div class="kpi">
+      <div>
+        <div class="kpi-num" style="color:#30d158;">{{ outboundCount }}</div>
+        <div class="kpi-lbl">Homebridge &rarr; Google</div>
+      </div>
+      <div class="dev-ico out" [innerHTML]="iconSvg('FAN')"></div>
+    </div>
+    <div class="kpi">
+      <div>
+        <div class="kpi-num">{{ (pluginConfig?.blocklist?.length || 0) + (pluginConfig?.inboundDisabledCategories?.length || 0) }}</div>
+        <div class="kpi-lbl">Zero-Loop &amp; Privacy Filters</div>
+      </div>
+      <div class="dev-ico" [innerHTML]="iconSvg('LOCK')"></div>
+    </div>
+  </div>
+
+  <div class="shield-wrap">
+    <div class="shield-hdr">
+      <strong>Category Privacy &amp; Access Filter</strong>
+      <span style="opacity:0.72;">Click any animated category pill to allow or block in HomeKit</span>
+    </div>
+    <div class="chips">
+      @for (sh of categoryShields; track sh.key) {
+        <button type="button" class="chip" [class.blocked]="isCategoryBlocked(sh.key)" (click)="toggleCategoryShield(sh.key)">
+          <span style="display:inline-flex;" [innerHTML]="iconSvg(sh.ico)"></span>
+          <span>{{ sh.label }}</span>
+        </button>
+      }
+    </div>
+  </div>
+
+  <div class="nav-row">
+    <button type="button" class="tab-pill" [class.active]="activeTab === 'outbound'" (click)="activeTab = 'outbound'">
+      Outbound Map ({{ outboundCount }})
+    </button>
+    <button type="button" class="tab-pill" [class.active]="activeTab === 'inbound'" (click)="activeTab = 'inbound'">
+      Inbound Map ({{ inboundDevices.length }})
+    </button>
+    <button type="button" class="tab-pill" [class.active]="activeTab === 'rosetta'" (click)="activeTab = 'rosetta'">
+      25-Type Matrix
+    </button>
+    <button type="button" class="tab-pill" style="border-color:#4285f4;color:#4285f4;" (click)="open3dSandbox()">{{ sandboxEnabled ? ("Open 3D Sandbox (:" + sandboxPort + ")") : "+ Enable 3D Sandbox" }}</button>
+    <button type="button" class="tab-pill tab-adv" (click)="toggleAdvancedSchema()">
+      {{ schemaVisible ? 'Hide Advanced' : 'Advanced & PIN Settings' }}
+    </button>
+  </div>
+
+  @if (activeTab === 'outbound') {
+    @if (!outboundDevices.length) {
+      <div style="font-size:12px; opacity:0.82; padding:10px; border:1px solid var(--bdr); border-radius:8px;">
+        Outbound accessories populate automatically right after Homebridge completes its initial Google SYNC pass.
+      </div>
+    }
+    @if (outboundDevices.length) {
+      <div class="scroll-box">
+        <table class="studio-tbl">
+          <thead>
+            <tr>
+              <th style="width:46%;">Local Homebridge Accessory</th>
+              <th style="width:28%;">Mapped Google Type</th>
+              <th style="width:26%;">Google Export Access</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (od of outboundDevices; track od.id) {
+              <tr>
+                <td>
+                  <div class="dev-cell">
+                    <div class="dev-ico out" [innerHTML]="iconSvg(od.gshType)"></div>
+                    <div>
+                      <strong>{{ od.name }}</strong>
+                      <div class="dev-meta">{{ od.manufacturer }}</div>
+                    </div>
+                  </div>
+                </td>
+                <td><strong>{{ od.gshType }}</strong></td>
+                <td>
+                  <button type="button" class="out-toggle" [class.denied]="isOutboundBlocked(od.name)"
+                    (click)="toggleOutboundBlock(od.name)">
+                    {{ isOutboundBlocked(od.name) ? 'Blocked from Google' : 'Exported to Google' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+
+  @if (activeTab === 'inbound') {
+    @if (!inboundDevices.length) {
+      <div style="font-size:12px; opacity:0.82; padding:10px; border:1px solid var(--bdr); border-radius:8px;">
+        <strong>Google &rarr; HomeKit Inbound:</strong> Link Nest SDM OAuth credentials or a local webhook seed in <em>Advanced &amp; PIN Settings</em> to import Google-only devices into Apple HomeKit with 1-click service remapping.
+      </div>
+    }
+    @if (inboundDevices.length) {
+      <div class="scroll-box">
+        <table class="studio-tbl">
+          <thead>
+            <tr>
+              <th style="width:40%;">Google / Nest Device</th>
+              <th style="width:4%;"></th>
+              <th style="width:28%;">HomeKit Service</th>
+              <th style="width:28%;">Siri Name</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (dev of inboundDevices; track dev.id) {
+              <tr>
+                <td>
+                  <div class="dev-cell">
+                    <div class="dev-ico" [innerHTML]="iconSvg(dev.category)"></div>
+                    <div>
+                      <strong>{{ dev.name }}</strong>
+                      <div class="dev-meta">{{ dev.manufacturer }} &bull; {{ dev.category }} &bull; {{ dev.source }}</div>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="ico-flow">&rarr;</span></td>
+                <td>
+                  <select class="studio-input" #catSel [value]="getSelectedCategory(dev)"
+                    (change)="onRowChange(dev, catSel.value, nameInp.value)">
+                    @for (cat of categories; track cat) {
+                      <option [value]="cat">
+                        {{ cat === 'AUTO' ? ('Auto (' + dev.category + ')') : (cat === 'EXCLUDE' ? 'Exclude / Block' : cat) }}
+                      </option>
+                    }
+                  </select>
+                </td>
+                <td>
+                  <input type="text" class="studio-input" #nameInp [value]="getDisplayName(dev)"
+                    (change)="onRowChange(dev, catSel.value, nameInp.value)" />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+
+  @if (activeTab === 'rosetta') {
+    <div class="rosetta-grid">
+      @for (row of rosettaRows; track row.gsh) {
+        <div class="r-card">
+          <div class="dev-ico" [innerHTML]="iconSvg(row.ico)"></div>
+          <div>
+            <div style="font-weight:700; color:#4285f4;">{{ row.gsh }}</div>
+            <div>&rarr; {{ row.hk }}</div>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

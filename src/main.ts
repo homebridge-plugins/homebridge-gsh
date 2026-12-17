@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import querystring from 'node:querystring';
 
 import type { API } from 'homebridge';
+import { GshInboundManager } from './gshInbound.js';
 import { Hap } from './hap.js';
 import { PluginConfig } from './interfaces.js';
 import { Log } from './logger.js';
@@ -17,6 +18,8 @@ export class Plugin {
   public homebridgeConfig;
   public api: API;
   public hap: Hap;
+
+  public inbound?: GshInboundManager;
 
   public package = fs.readJsonSync(
     new URL('../package.json', import.meta.url),
@@ -54,6 +57,13 @@ export class Plugin {
     const socket = new WebSocket(`${serverUrl}?${querystring.stringify(qs)}`, { options: options });
 
     this.hap = new Hap(socket, this.log, this.homebridgeConfig.bridge.pin, this.config, this.api);
+    if (this.config.inbound) {
+      this.inbound = new GshInboundManager(this.api, this.log, this.config);
+      this.inbound.bindOutboundRegistry(
+        () => this.hap.exportedOutboundIds,
+        () => this.hap.exportedOutboundNames,
+      );
+    }
 
     // listen for websocket status events, connect and disconnect events, errors, etc.
     socket.on('websocket-status', (status) => {
@@ -65,6 +75,10 @@ export class Plugin {
         this.log.warn(`Cloud Server Message: ${req.serverMessage}`);
       }
 
+      if (req.type === 'duplex-auth' && req.authBundle && this.inbound) {
+        await this.inbound.handleCloudDuplexAuth(req.authBundle);
+        return;
+      }
       if (!req.body || !req.body.inputs) {
         return;
       }

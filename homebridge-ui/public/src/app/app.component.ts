@@ -9,6 +9,7 @@ import {
 } from '@homebridge/plugin-ui-utils/ui.interface';
 import { SERVER_ADDRESS } from '../../../../src/settings';
 
+import { DuplexMappingComponent } from './duplex-mapping.component';
 import { MarkdownViewerComponent } from './markdown-viewer.component';
 import { TranslatePipe } from './translate.pipe';
 import { TranslateService } from './translate.service';
@@ -26,6 +27,7 @@ const jwtHelper = new JwtHelperService();
     TranslatePipe,
     MarkdownViewerComponent,
     UserDataComponent,
+    DuplexMappingComponent,
   ],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss'],
@@ -67,7 +69,7 @@ export class AppComponent implements OnInit, OnDestroy {
       };
     } else {
       this.pluginConfig = configBlocks[0];
-      window.homebridge.showSchemaForm();
+      window.homebridge.hideSchemaForm();
     }
 
     this.linkDomain = this.pluginConfig.betaServer

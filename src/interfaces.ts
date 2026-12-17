@@ -2,6 +2,31 @@ import { ServiceType } from '@homebridge/hap-client';
 import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseCommands } from 'actions-on-google';
 import { PlatformConfig } from 'homebridge';
 
+export interface InboundDeviceSeed {
+  id: string;
+  name: string;
+  type: 'LIGHT' | 'THERMOSTAT' | 'FAN' | 'AIRPURIFIER' | 'SWITCH' | 'OUTLET' | string;
+  roomHint?: string;
+  manufacturer?: string;
+  model?: string;
+  traits?: string[];
+  attributes?: Record<string, any>;
+  state?: Record<string, any>;
+  executeWebhookUrl?: string;
+}
+
+export interface GshInboundAuthBundle {
+  provider?: 'sdm' | 'webhook' | 'cloud';
+  clientId?: string;
+  clientSecret?: string;
+  refreshToken?: string;
+  accessToken?: string;
+  expiresAt?: number;
+  sdmProjectId?: string;
+  webhookUrl?: string;
+  webhookSecret?: string;
+}
+
 export interface PluginConfig extends PlatformConfig {
   platform: string;
   name: string;
@@ -18,6 +43,18 @@ export interface PluginConfig extends PlatformConfig {
   showHeaterCoolerAsACUnit?: boolean;
   discoveryTimeout?: number;
   discoveryWait?: number;
+  instanceDenylist?: Array<string>;
+  inbound?: boolean;
+  exportSandboxToCloud?: boolean;
+  inboundPollSec?: number;
+  inboundWebhookPort?: number;
+  inboundWebhookSecret?: string;
+  sdmProjectId?: string;
+  googleClientId?: string;
+  googleClientSecret?: string;
+  googleRefreshToken?: string;
+  inboundExecuteWebhookUrl?: string;
+  inboundDevices?: Array<InboundDeviceSeed>;
 }
 
 export interface Instance {

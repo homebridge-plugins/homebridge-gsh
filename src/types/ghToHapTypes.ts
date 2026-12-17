@@ -21,6 +21,10 @@ export abstract class ghToHap {
       customData: {
         aid: service.aid,
         iid: service.iid,
+        serviceUuid: service.uuid,
+        serviceType: service.type,
+        serviceName: service.serviceName || service.accessoryInformation?.Name,
+        serialNumber: service.accessoryInformation?.['Serial Number'],
         instanceUsername: service.instance.username,
         instanceIpAddress: service.instance.ipAddress,
         instancePort: service.instance.port,
