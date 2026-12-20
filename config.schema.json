@@ -247,7 +247,7 @@
         "showHeaterCoolerAsACUnit",
         {
           "type": "help",
-          "helpvalue": "<h5><B>Enable cameras</b></h5><em class='primary-text'>Adds your HomeKit cameras to Google Home, with live video. Anyone with access to your Google Home can view them. No pin code is asked for.</em>"
+          "helpvalue": "<h5><B>Enable cameras</b></h5><em class='primary-text'>Adds your HomeKit cameras to Google Home, with live video.</em>"
         },
         "enableCameras",
         {
