@@ -6,6 +6,7 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 
 ### Changes
 
+- HomeKit cameras, including iOS 27 cameras, can now stream live video to Google Home. This is experimental.
 - New optional setting, off by default: require the pin code to open or close doors and windows, and to close garage doors.
 - Devices now show as offline in Google Home when Homebridge shuts down, and come back once it has restarted and synced. They will briefly show as offline during a normal restart. #127
 

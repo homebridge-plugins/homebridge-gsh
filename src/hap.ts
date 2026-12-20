@@ -368,6 +368,7 @@ export class Hap {
     }
     this.shuttingDown = true;
     clearTimeout(this.syncTimeout);
+    void this.closeAllCameraSessions();
 
     if (this.offlineReport && this.socket.isConnected()) {
       this.log.info('Reporting all devices offline to Google');
@@ -412,7 +413,13 @@ export class Hap {
           response[device.id] = { online: false, status: 'OFFLINE', errorCode: 'deviceOffline' };
           continue;
         }
-        const { id, ...update } = this.types[service.type].query(service);
+        const result = this.types[service.type].query(service);
+        if (!result) {
+          // not a Google device (any more), e.g. a camera's secondary stream that Google still has from an earlier sync
+          response[device.id] = { online: false, status: 'ERROR', errorCode: 'deviceNotFound' };
+          continue;
+        }
+        const { id, ...update } = result;
         if (id) {
           const target = this.services.find(x => x.uniqueId === id);
           this.log.error(`Unexpected query response ${target.serviceName} instead of ${service.serviceName}. ${update}`);
@@ -692,6 +699,7 @@ export class Hap {
    * Close the HAP connection, used for testing
    */
   public async destroy() {
+    await this.closeAllCameraSessions();
     if (this.startTimeout) {
       clearTimeout(this.startTimeout);
     }
@@ -717,6 +725,11 @@ export class Hap {
     await session.stream.stop().catch(() => undefined);
   }
 
+  private async closeAllCameraSessions() {
+    await Promise.all([...this.cameraSessions].flatMap(([deviceId, sessions]) =>
+      [...sessions].map(session => this.closeCameraSession(deviceId, session))));
+  }
+
   /**
    * Google CameraStream WebRTC signaling, relayed by the cloud server from /gsh.
    * body: { action: 'offer' | 'answer' | 'end', deviceId, sdp }
@@ -730,6 +743,9 @@ export class Hap {
         }
       }
       return {};
+    }
+    if (this.shuttingDown) {
+      throw new Error('Homebridge is shutting down');
     }
     const sdp = body.sdp;
     if (typeof sdp !== 'string' || sdp.length > 100_000 || !sdp.startsWith('v=0') || !sdp.includes('m=video')) {
