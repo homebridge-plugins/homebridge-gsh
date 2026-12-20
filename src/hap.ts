@@ -173,6 +173,13 @@ export class Hap {
       this.log.warn('Doors, windows and garage doors are set to require a pin code, but no pin code has been set. They will work without one.');
     }
 
+    if (!config.enableCameras) {
+      // cameras are opt-in; without their types, loadAccessories leaves their services out
+      for (const type of [CAMERA_STREAM_TYPE, CAMERA_TIER_STREAM_TYPE]) {
+        delete (this.types as Record<string, unknown>)[type];
+      }
+    }
+
     if (config.combineSensors) {
       Object.keys(this.types).forEach(type => {
         if (this.types[type] === this.dummy) {

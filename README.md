@@ -48,6 +48,7 @@ Control your supported [Homebridge](https://github.com/homebridge/homebridge) ac
 - Window Coverings
 - Door
 - Camera (live video, experimental)
+  - _Note: Off by default. Turn on **Enable cameras** under Advanced Settings in the plugin config._
 - Doorbell Notifications
   - _Note: Doorbells are supported for notifications only. When the doorbell is pressed, Google Home speakers announce that someone is at the door. There is no video streaming, and voice notifications for the doorbell must be enabled in the Google Home app._
 - Garage Door (2FA required)

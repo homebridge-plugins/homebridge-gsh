@@ -20,7 +20,7 @@ describe('cameras in Hap', () => {
   const socket = { isConnected: () => true, send: vi.fn((m: string, sent: () => void) => sent()), sendJson: vi.fn(), close: vi.fn() };
   let hap: any;
 
-  const create = (config = {}) => {
+  const create = (config: any = { enableCameras: true }) => {
     hap = new Hap(socket, log as any, '031-45-154', config as any, undefined);
   };
 
@@ -32,6 +32,19 @@ describe('cameras in Hap', () => {
 
   beforeEach(() => create());
   afterEach(() => hap.destroy());
+
+  it.each([[undefined, 0], [false, 0], [true, 1]])('with enableCameras %s, loads %i camera(s)', async (enableCameras, count) => {
+    await hap.destroy();
+    create({ enableCameras });
+    hap.hapClient = {
+      getAllServices: async () => [service('CameraRTPStreamManagement', 8), service('MotionSensor', 30)],
+      destroy: vi.fn(),
+    };
+    hap.services = await hap.loadAccessories();
+    const devices = await hap.buildSyncResponse();
+    expect(devices.filter((x: any) => x.type === 'action.devices.types.CAMERA')).toHaveLength(count);
+    expect(hap.services.some((x: any) => x.type === 'MotionSensor')).toBe(true);
+  });
 
   it('answers a QUERY for a secondary stream without failing the other devices', async () => {
     hap.services = [service('CameraRTPStreamManagement', 8), service('CameraRTPStreamManagement', 20)];
@@ -50,7 +63,7 @@ describe('cameras in Hap', () => {
 
   it('combines sensors into the primary stream, whatever order the services are listed in', async () => {
     await hap.destroy();
-    create({ combineSensors: true });
+    create({ enableCameras: true, combineSensors: true });
     hap.services = [
       service('CameraRTPStreamManagement', 20),
       service('CameraRTPStreamManagement', 8),
