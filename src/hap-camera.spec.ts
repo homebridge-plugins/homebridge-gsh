@@ -33,7 +33,7 @@ describe('cameras in Hap', () => {
   beforeEach(() => create());
   afterEach(() => hap.destroy());
 
-  it.each([[undefined, 0], [false, 0], [true, 1]])('with enableCameras %s, loads %i camera(s)', async (enableCameras, count) => {
+  it.each([[undefined, 0], [false, 0], [true, 1]])('with enableCameras %s, loads %i camera(s), dropping its motion sensor', async (enableCameras, count) => {
     await hap.destroy();
     create({ enableCameras });
     hap.hapClient = {
@@ -43,6 +43,16 @@ describe('cameras in Hap', () => {
     hap.services = await hap.loadAccessories();
     const devices = await hap.buildSyncResponse();
     expect(devices.filter((x: any) => x.type === 'action.devices.types.CAMERA')).toHaveLength(count);
+    // Google won't show an accessory with a motion sensor as a camera
+    expect(hap.services.some((x: any) => x.type === 'MotionSensor')).toBe(count === 0);
+  });
+
+  it('keeps a motion sensor on an accessory without a camera', async () => {
+    hap.hapClient = {
+      getAllServices: async () => [service('CameraRTPStreamManagement', 8), { ...service('MotionSensor', 30), aid: 13 }],
+      destroy: vi.fn(),
+    };
+    hap.services = await hap.loadAccessories();
     expect(hap.services.some((x: any) => x.type === 'MotionSensor')).toBe(true);
   });
 

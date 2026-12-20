@@ -68,7 +68,7 @@ export class Hap {
   /* GSH Supported types */
   types = {
     Door: new Door(this),
-    Doorbell: new Doorbell(),
+    Doorbell: new Doorbell(this),
     CameraRTPStreamManagement: new Camera(this),
     CameraMultiTierRTPStreamManagement: new Camera(this),
     Fan: new Fan(),
@@ -547,6 +547,11 @@ export class Hap {
         }
       }
       services = services.filter(x => this.types[x.type] !== undefined);
+      // With cameras on, a camera's own motion sensor is left out: Google won't show an accessory that has one as a
+      // camera. With cameras off there are no camera services here, and motion sensors are sent as before.
+      const isCamera = (x: ServiceType) => x.type === CAMERA_STREAM_TYPE || x.type === CAMERA_TIER_STREAM_TYPE;
+      services = services.filter(x => x.type !== 'MotionSensor'
+        || !services.some(y => isCamera(y) && y.aid === x.aid && y.instance?.username === x.instance?.username));
       this.log.debug(`Loaded ${services.length} accessories from Homebridge - pre filter`);
       services = services.filter(x => !this.instanceBlacklist.find(y => y === x?.instance?.username));
       // Pre-compile accessoryFilter strings into RegExp objects
@@ -758,8 +763,11 @@ export class Hap {
     if (typeof sdp !== 'string' || sdp.length > 100_000 || !sdp.startsWith('v=0') || !sdp.includes('m=video')) {
       throw new Error('A WebRTC offer with a video section is required');
     }
-    const service = this.services.find(x => x.uniqueId === body.deviceId
-      && (x.type === CAMERA_STREAM_TYPE || x.type === CAMERA_TIER_STREAM_TYPE));
+    // a doorbell with a camera is one Google device: its video is its camera's
+    const device = this.services.find(x => x.uniqueId === body.deviceId);
+    const service = device?.type === 'Doorbell'
+      ? (this.types.CameraRTPStreamManagement as Camera | undefined)?.streamForDoorbell(device)
+      : (device?.type === CAMERA_STREAM_TYPE || device?.type === CAMERA_TIER_STREAM_TYPE ? device : undefined);
     if (!service?.instance?.ipAddress) {
       throw new Error(`Camera ${body.deviceId} not found`);
     }

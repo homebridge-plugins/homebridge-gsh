@@ -10,6 +10,8 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 - Node.js 22.12 or later is now required.
 - New optional setting, off by default: require the pin code to open or close doors and windows, and to close garage doors.
 - Devices now show as offline in Google Home when Homebridge shuts down, and come back once it has restarted and synced. They will briefly show as offline during a normal restart. #127
+- With cameras turned on, a doorbell that has a camera is now one device in Google Home: it announces presses and shows live video. Its camera no longer appears separately.
+- With cameras turned on, a camera's own motion sensor is no longer sent to Google, because Google Home won't show an accessory that has one as a camera. Motion sensors on other accessories, and all motion sensors when cameras are off, are unchanged.
 
 ### Fixes
 
