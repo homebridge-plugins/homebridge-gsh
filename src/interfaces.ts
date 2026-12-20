@@ -17,6 +17,10 @@ export interface PluginConfig extends PlatformConfig {
   forceFahrenheit?: boolean;
   betaServer?: boolean;
   enableCameras?: boolean;
+  /** Google displays to show a doorbell's camera on when it is pressed, by their Google Home names */
+  doorbellDisplays?: string[];
+  /** How long the doorbell stays on the displays after the last press */
+  doorbellDisplaySeconds?: number;
   showHeaterCoolerAsACUnit?: boolean;
   discoveryTimeout?: number;
   discoveryWait?: number;

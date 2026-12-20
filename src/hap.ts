@@ -32,6 +32,7 @@ import { TemperatureSensor } from './types/temperature-sensor.js';
 import { Thermostat } from './types/thermostat.js';
 import { WindowCovering } from './types/window-covering.js';
 import { Window } from './types/window.js';
+import { DoorbellCaster } from './cast/doorbell-cast.js';
 import { Camera, CAMERA_STREAM_TYPE, CAMERA_TIER_STREAM_TYPE } from './types/camera.js';
 import { HapCameraStream, TierCameraStream, WebRTCBridge } from '@homebridge/camera-utils/webrtc';
 
@@ -178,6 +179,11 @@ export class Hap {
       for (const type of [CAMERA_STREAM_TYPE, CAMERA_TIER_STREAM_TYPE]) {
         delete (this.types as Record<string, unknown>)[type];
       }
+    } else if (config.doorbellDisplays?.length) {
+      this.doorbellCaster = new DoorbellCaster(this.log, {
+        displays: config.doorbellDisplays,
+        seconds: Math.min(300, Math.max(15, config.doorbellDisplaySeconds || 60)),
+      }, camera => this.openCameraStream(camera));
     }
 
     if (config.combineSensors) {
@@ -321,6 +327,12 @@ export class Hap {
       if (service.type === 'Doorbell') {
         if (this.types.Doorbell.isPress(service)) {
           this.sendNotification(this.types.Doorbell.notification(service));
+          const camera = this.doorbellCaster && !this.shuttingDown
+            ? (this.types.CameraRTPStreamManagement as Camera | undefined)?.streamForDoorbell(service)
+            : undefined;
+          if (camera) {
+            this.doorbellCaster.pressed(service, camera);
+          }
         }
         continue;
       }
@@ -376,6 +388,7 @@ export class Hap {
     this.shuttingDown = true;
     clearTimeout(this.syncTimeout);
     void this.closeAllCameraSessions();
+    void this.doorbellCaster?.destroy();
 
     if (this.offlineReport && this.socket.isConnected()) {
       this.log.info('Reporting all devices offline to Google');
@@ -712,6 +725,7 @@ export class Hap {
    */
   public async destroy() {
     await this.closeAllCameraSessions();
+    await this.doorbellCaster?.destroy();
     if (this.startTimeout) {
       clearTimeout(this.startTimeout);
     }
@@ -725,6 +739,9 @@ export class Hap {
       this.hapClient.destroy();
     }
   }
+
+  /** Shows a doorbell's camera on Google displays when it is pressed, when displays are set */
+  private doorbellCaster?: DoorbellCaster;
 
   /* SPIKE: camera WebRTC sessions; Google may open several per device (it re-offers), so keep them all */
   private cameraSessions = new Map<string, Set<{ stream: HapCameraStream; bridge: WebRTCBridge }>>();
@@ -740,6 +757,47 @@ export class Hap {
   private async closeAllCameraSessions() {
     await Promise.all([...this.cameraSessions].flatMap(([deviceId, sessions]) =>
       [...sessions].map(session => this.closeCameraSession(deviceId, session))));
+  }
+
+  /**
+   * A HomeKit camera's RTP stream, for the WebRTC bridge or for casting
+   * @param service - the camera's stream service
+   */
+  openCameraStream(service: ServiceType): HapCameraStream {
+    const iidOf = (type: string) => service.serviceCharacteristics.find(c => c.type === type)?.iid;
+    const target = {
+      host: service.instance.ipAddress,
+      port: service.instance.port,
+      pin: this.pin,
+      name: service.serviceName,
+    };
+    if (service.type === CAMERA_TIER_STREAM_TYPE) {
+      // iOS 27 camera: tiers in place of a selected RTP stream configuration
+      const [setup, control, videoTiers, audioTiers] = [
+        'SetupEndpoints',
+        'RTPStreamingControl',
+        'SupportedVideoStreamTiers',
+        'SupportedAudioStreamTiers',
+      ].map(iidOf);
+      if (setup === undefined || control === undefined || videoTiers === undefined || audioTiers === undefined) {
+        throw new Error(`Camera ${service.serviceName} does not offer a live stream`);
+      }
+      return new TierCameraStream({
+        ...target,
+        camera: { aid: service.aid, form: 'tiers', setup, control, videoTiers, audioTiers, active: iidOf('StreamingEnabled') },
+      });
+    }
+    return new HapCameraStream({
+      ...target,
+      camera: {
+        aid: service.aid,
+        setup: iidOf('SetupEndpoints'),
+        selected: iidOf('SelectedRTPStreamConfiguration'),
+        active: iidOf('Active'),
+        audio: iidOf('SupportedAudioStreamConfiguration'),
+        video: iidOf('SupportedVideoStreamConfiguration'),
+      },
+    });
   }
 
   /**
@@ -771,42 +829,7 @@ export class Hap {
     if (!service?.instance?.ipAddress) {
       throw new Error(`Camera ${body.deviceId} not found`);
     }
-    const iidOf = (type: string) => service.serviceCharacteristics.find(c => c.type === type)?.iid;
-    const target = {
-      host: service.instance.ipAddress,
-      port: service.instance.port,
-      pin: this.pin,
-      name: service.serviceName,
-    };
-    let stream: HapCameraStream;
-    if (service.type === CAMERA_TIER_STREAM_TYPE) {
-      // iOS 27 camera: tiers in place of a selected RTP stream configuration
-      const [setup, control, videoTiers, audioTiers] = [
-        'SetupEndpoints',
-        'RTPStreamingControl',
-        'SupportedVideoStreamTiers',
-        'SupportedAudioStreamTiers',
-      ].map(iidOf);
-      if (setup === undefined || control === undefined || videoTiers === undefined || audioTiers === undefined) {
-        throw new Error(`Camera ${service.serviceName} does not offer a live stream`);
-      }
-      stream = new TierCameraStream({
-        ...target,
-        camera: { aid: service.aid, form: 'tiers', setup, control, videoTiers, audioTiers, active: iidOf('StreamingEnabled') },
-      });
-    } else {
-      stream = new HapCameraStream({
-        ...target,
-        camera: {
-          aid: service.aid,
-          setup: iidOf('SetupEndpoints'),
-          selected: iidOf('SelectedRTPStreamConfiguration'),
-          active: iidOf('Active'),
-          audio: iidOf('SupportedAudioStreamConfiguration'),
-          video: iidOf('SupportedVideoStreamConfiguration'),
-        },
-      });
-    }
+    const stream = this.openCameraStream(service);
     const bridge = new WebRTCBridge({
       sessionId: crypto.randomUUID(),
       stream,

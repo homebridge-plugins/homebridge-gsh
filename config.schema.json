@@ -114,6 +114,27 @@
         "type": "boolean",
         "default": false
       },
+      "doorbellDisplays": {
+        "title": "Show the doorbell on these displays when it is pressed",
+        "type": "array",
+        "items": {
+          "title": "Display name, as in the Google Home app",
+          "type": "string"
+        },
+        "condition": {
+          "functionBody": "return model.enableCameras === true;"
+        }
+      },
+      "doorbellDisplaySeconds": {
+        "title": "Seconds to show the doorbell for",
+        "type": "integer",
+        "default": 60,
+        "minimum": 15,
+        "maximum": 300,
+        "condition": {
+          "functionBody": "return model.enableCameras === true;"
+        }
+      },
       "combineSensors": {
         "title": "Sensor services to be combined (Experimental)",
         "type": "boolean",
@@ -250,6 +271,15 @@
           "helpvalue": "<h5><B>Enable cameras</b></h5><em class='primary-text'>Adds your HomeKit cameras to Google Home, with live video.</em>"
         },
         "enableCameras",
+        {
+          "type": "help",
+          "helpvalue": "<h5><B>Show the doorbell on Google displays</b></h5><em class='primary-text'>When a doorbell with a camera is pressed, its video is shown on these Nest Hubs or Chromecasts, by the names they have in the Google Home app. Google's own automations can't do this for doorbells that aren't Nest ones. The displays must be on the same network as Homebridge.</em>",
+          "condition": {
+            "functionBody": "return model.enableCameras === true;"
+          }
+        },
+        "doorbellDisplays",
+        "doorbellDisplaySeconds",
         {
           "type": "help",
           "helpvalue": "<h5><B>Combine sensor services</b></h5><em class='primary-text'>Combines sensor servic(es) within a homebridge accessory, and exposes to inside of non-sensor device if possible, or single device. This will help reduce the number of exposed google devices.</em>"

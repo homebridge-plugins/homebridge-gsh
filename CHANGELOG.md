@@ -12,6 +12,7 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 - Devices now show as offline in Google Home when Homebridge shuts down, and come back once it has restarted and synced. They will briefly show as offline during a normal restart. #127
 - With cameras turned on, a doorbell that has a camera is now one device in Google Home: it announces presses and shows live video. Its camera no longer appears separately.
 - With cameras turned on, a camera's own motion sensor is no longer sent to Google, because Google Home won't show an accessory that has one as a camera. Motion sensors on other accessories, and all motion sensors when cameras are off, are unchanged.
+- New optional setting, with cameras turned on: show a doorbell's camera on Nest Hubs or Chromecasts when it is pressed, for 60 seconds by default. Google's own automations can't do this for a doorbell that isn't a Nest one. The displays are named as in the Google Home app and must be on the same network as Homebridge.
 
 ### Fixes
 
