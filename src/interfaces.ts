@@ -16,6 +16,7 @@ export interface PluginConfig extends PlatformConfig {
   accessorySerialFilter?: Array<string>;
   forceFahrenheit?: boolean;
   betaServer?: boolean;
+  enableCameras?: boolean;
   showHeaterCoolerAsACUnit?: boolean;
   discoveryTimeout?: number;
   discoveryWait?: number;

@@ -33,7 +33,9 @@ export class Sensor extends ghToHap implements ghToHap_t {
       const services = this.hap.services.filter(x => x.aid === service.aid && x.instance.username === service.instance.username) ?? [];
       const primaryService = services
         .filter(x => Object.keys(this.hap.types).includes(x.type))
-        .filter(x => !this.hap.sensorServices.includes(x.type))?.[0]; // select first one.
+        .filter(x => !this.hap.sensorServices.includes(x.type))
+        // a camera's secondary streams are not Google devices, so sensors can't be combined into them
+        .filter(x => (this.hap.types[x.type] as any).isPrimaryStream?.(x) ?? true)?.[0]; // select first one.
       let primarySensor = undefined;
 
       Object.keys(this.hap.sensorTypes).forEach(sensor => {
