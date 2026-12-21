@@ -273,12 +273,11 @@
         "enableCameras",
         {
           "type": "help",
-          "helpvalue": "<h5><B>Show the doorbell on Google displays</b></h5><em class='primary-text'>When a doorbell with a camera is pressed, its video is shown on these Nest Hubs or Chromecasts, by the names they have in the Google Home app. Google's own automations can't do this for doorbells that aren't Nest ones. The displays must be on the same network as Homebridge.</em>",
+          "helpvalue": "<h5><B>Show the doorbell on Google displays</b></h5><em class='primary-text'>When a doorbell with a camera is pressed, its video is shown on the displays ticked above, for this many seconds.</em>",
           "condition": {
             "functionBody": "return model.enableCameras === true;"
           }
         },
-        "doorbellDisplays",
         "doorbellDisplaySeconds",
         {
           "type": "help",

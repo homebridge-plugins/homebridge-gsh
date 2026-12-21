@@ -11,9 +11,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { reservePorts } from '@homebridge/camera-utils';
 import { canConvertVideo, findFfmpeg, findVideoEncoder, localAddressFor, videoFilter } from '@homebridge/camera-utils/webrtc';
-import Bonjour from 'bonjour-service';
 import { FullIntraRequest, PictureLossIndication, RtcpPayloadSpecificFeedback, RtcpReceiverInfo, RtcpRrPacket, SrtcpSession, SrtpSession } from 'werift';
+import type { CastDisplay } from './display-finder.js';
 import { CastClient } from './cast-client.js';
+import { DisplayFinder } from './display-finder.js';
 
 interface Log {
   debug: (message: string) => void;
@@ -26,44 +27,6 @@ const FPS = 24;
 
 /** Seconds of video buffered before the display is told to play, and how far behind live it starts */
 const BUFFER_SECONDS = 4;
-
-export interface CastDisplay {
-  name: string;
-  host: string;
-  port: number;
-}
-
-/** Google Cast devices on the network, by the name the Google Home app shows */
-export class DisplayFinder {
-  private readonly displays = new Map<string, CastDisplay>();
-  private bonjour?: InstanceType<typeof Bonjour>;
-
-  start(): void {
-    try {
-      this.bonjour = new Bonjour({}, () => undefined);
-      this.bonjour.find({ type: 'googlecast' }, (service) => {
-        const name = (service.txt as Record<string, string> | undefined)?.fn;
-        const host = service.addresses?.find(a => a.includes('.'));
-        if (name && host) {
-          this.displays.set(name.toLowerCase(), { name, host, port: service.port });
-        }
-      });
-    } catch { /* no mDNS here: find() then says the display was not found */ }
-  }
-
-  find(name: string): CastDisplay | undefined {
-    return this.displays.get(name.trim().toLowerCase());
-  }
-
-  names(): string[] {
-    return [...this.displays.values()].map(x => x.name);
-  }
-
-  destroy(): void {
-    this.bonjour?.destroy();
-    this.bonjour = undefined;
-  }
-}
 
 /** Serves each cast's HLS files from its own folder, under a random path */
 class HlsServer {

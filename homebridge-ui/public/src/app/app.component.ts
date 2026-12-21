@@ -9,6 +9,7 @@ import {
 } from '@homebridge/plugin-ui-utils/ui.interface';
 import { SERVER_ADDRESS } from '../../../../src/settings';
 
+import { DoorbellDisplaysComponent } from './doorbell-displays.component';
 import { MarkdownViewerComponent } from './markdown-viewer.component';
 import { TranslatePipe } from './translate.pipe';
 import { TranslateService } from './translate.service';
@@ -26,6 +27,7 @@ const jwtHelper = new JwtHelperService();
     TranslatePipe,
     MarkdownViewerComponent,
     UserDataComponent,
+    DoorbellDisplaysComponent,
   ],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss'],
