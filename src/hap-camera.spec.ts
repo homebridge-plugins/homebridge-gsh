@@ -63,6 +63,74 @@ describe('cameras in Hap', () => {
     expect(response['CameraRTPStreamManagement-20']).toEqual({ online: false, status: 'ERROR', errorCode: 'deviceNotFound' });
   });
 
+  describe('views that Google gave up on', () => {
+    const offer = { action: 'offer', deviceId: 'CameraRTPStreamManagement-8', sdp: 'v=0 m=video' };
+    const view = (state: string) => {
+      const session = { state, bridge: { close: vi.fn(async () => undefined) }, stream: { stop: vi.fn(async () => undefined) } };
+      const sessions = hap.cameraSessions.get(offer.deviceId) ?? new Set();
+      hap.cameraSessions.set(offer.deviceId, sessions.add(session));
+      return session;
+    };
+    const busy = () => Object.assign(new Error('busy'), { type: 'ENDPOINT_BUSY' });
+
+    beforeEach(() => {
+      hap.services = [service('CameraRTPStreamManagement', 8)];
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('are closed when the camera is full, and the offer is tried again', async () => {
+      const [watched, connecting, gone] = [view('connected'), view('connecting'), view('disconnected')];
+      hap.openCameraSession = vi.fn().mockRejectedValueOnce(busy()).mockResolvedValueOnce('answer');
+      await expect(hap.cameraSignal(offer)).resolves.toMatchObject({ sdp: 'answer' });
+      expect(connecting.stream.stop).toHaveBeenCalledTimes(1);
+      expect(gone.stream.stop).toHaveBeenCalledTimes(1);
+      expect(watched.stream.stop).not.toHaveBeenCalled();
+    });
+
+    it('do not lead to a second try when every view is watched, or for another error', async () => {
+      const watched = view('connected');
+      hap.openCameraSession = vi.fn().mockRejectedValue(busy());
+      await expect(hap.cameraSignal(offer)).rejects.toThrow('busy');
+      expect(hap.openCameraSession).toHaveBeenCalledTimes(1);
+      const connecting = view('connecting');
+      hap.openCameraSession = vi.fn().mockRejectedValue(new Error('other'));
+      await expect(hap.cameraSignal(offer)).rejects.toThrow('other');
+      expect(watched.stream.stop).not.toHaveBeenCalled();
+      expect(connecting.stream.stop).not.toHaveBeenCalled();
+    });
+
+    it('are left alone when another of the camera\'s streams is free', async () => {
+      const second = service('CameraRTPStreamManagement', 20);
+      hap.services.push({ ...service('CameraRTPStreamManagement', 8), aid: 13 }, second);
+      const connecting = view('connecting');
+      hap.openCameraSession = vi.fn().mockRejectedValueOnce(busy()).mockResolvedValueOnce('answer');
+      await hap.cameraSignal(offer);
+      expect(hap.openCameraSession).toHaveBeenLastCalledWith(offer.deviceId, second, offer.sdp);
+      expect(connecting.stream.stop).not.toHaveBeenCalled();
+    });
+
+    it('free whichever stream they held', async () => {
+      const second = service('CameraRTPStreamManagement', 20);
+      hap.services.push(second);
+      view('connected');
+      view('disconnected');
+      hap.openCameraSession = vi.fn().mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy()).mockResolvedValueOnce('answer');
+      await expect(hap.cameraSignal(offer)).resolves.toMatchObject({ sdp: 'answer' });
+      expect(hap.openCameraSession).toHaveBeenLastCalledWith(offer.deviceId, second, offer.sdp);
+      expect(hap.openCameraSession).toHaveBeenCalledTimes(4);
+    });
+
+    it('are closed after a while', async () => {
+      vi.useFakeTimers();
+      const session = view('disconnected');
+      hap.closeCameraSessionAfter(10_000, offer.deviceId, session);
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(session.stream.stop).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(session.stream.stop).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('closes open streams when Homebridge shuts down, and refuses new ones', async () => {
     const session = openSession();
     hap.shutdown();

@@ -16,10 +16,6 @@ export const CAMERA_TIER_STREAM_TYPE = 'CameraMultiTierRTPStreamManagement';
  * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/camera
  */
 export class Camera extends ghToHap implements ghToHap_t {
-  iceServers: { urls: string | string[]; username?: string; credential?: string }[] = [
-    { urls: 'stun:stun.l.google.com:19302' },
-  ];
-
   constructor(private hap?: { services?: ServiceType[] }) {
     super();
   }
@@ -90,7 +86,7 @@ export class Camera extends ghToHap implements ghToHap_t {
       states: {
         online: true,
         cameraStreamProtocol: 'webrtc',
-        cameraStreamIceServers: JSON.stringify(this.iceServers),
+        // no cameraStreamIceServers: video is for the home network only (Google Home then uses its own STUN servers)
         // the cloud server adds cameraStreamSignalingUrl and cameraStreamAuthToken
       },
     } as any;

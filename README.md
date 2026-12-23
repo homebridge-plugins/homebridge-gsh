@@ -49,8 +49,9 @@ Control your supported [Homebridge](https://github.com/homebridge/homebridge) ac
 - Door
 - Camera (live video, experimental)
   - _Note: Off by default. Turn on **Enable cameras** under Advanced Settings in the plugin config._
+  - _Note: Live video only works while your phone or display is on your home network. See [Known Issues](#known-issues)._
 - Doorbell Notifications
-  - _Note: Doorbells are supported for notifications only. When the doorbell is pressed, Google Home speakers announce that someone is at the door. There is no video streaming, and voice notifications for the doorbell must be enabled in the Google Home app._
+  - _Note: When the doorbell is pressed, Google Home speakers announce that someone is at the door. A doorbell with a camera also shows live video when **Enable cameras** is on. Voice notifications for the doorbell must be enabled in the Google Home app._
 - Garage Door (2FA required)
 - Thermostat / Heater Cooler
 - Television (On / Off)
@@ -134,6 +135,7 @@ _Notes:_
 
 1. Only one Homebridge instance can be linked to an account (even across different local networks). You will experience unintended results if you try and link more than one instance to the same account.
 2. Doorbells show no controls or status on home.google.com, and the Google Home iPhone app may list the doorbell as "Offline". This is a limitation of how Google Home displays doorbells without a camera; doorbell announcements still work.
+3. Live camera video only works on your home network. Away from home, such as on cellular, Google Home shows the camera as unavailable. To watch from elsewhere, connect your phone to your home network with a VPN.
 
 ## Troubleshooting
 

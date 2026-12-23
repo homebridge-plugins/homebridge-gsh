@@ -247,7 +247,7 @@
         "showHeaterCoolerAsACUnit",
         {
           "type": "help",
-          "helpvalue": "<h5><B>Enable cameras</b></h5><em class='primary-text'>Adds your HomeKit cameras to Google Home, with live video.</em>"
+          "helpvalue": "<h5><B>Enable cameras</b></h5><em class='primary-text'>Adds your HomeKit cameras to Google Home, with live video. Video only works while your phone or display is on your home network, or connected to it with a VPN.</em>"
         },
         "enableCameras",
         {
