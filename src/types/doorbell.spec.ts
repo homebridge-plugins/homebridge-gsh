@@ -137,7 +137,7 @@ const doorbellTemp: ServiceType = {
   'instance': {
     'name': 'Default Model',
     'username': '69:62:B7:AE:38:D4',
-    'ipAddress': '192.168.1.11',
+    'ipAddress': '192.0.2.1',
     'port': 51830,
     connectionFailedCount: 0,
     services: [],
@@ -152,7 +152,7 @@ const commandOnOff = {
       customData: {
         aid: 75,
         iid: 8,
-        instanceIpAddress: '192.168.1.11',
+        instanceIpAddress: '192.0.2.1',
         instancePort: 46283,
         instanceUsername: '1C:22:3D:E3:CF:34',
       },
@@ -175,7 +175,7 @@ const commandMalformed = {
       customData: {
         aid: 75,
         iid: 8,
-        instanceIpAddress: '192.168.1.11',
+        instanceIpAddress: '192.0.2.1',
         instancePort: 46283,
         instanceUsername: '1C:22:3D:E3:CF:34',
       },
@@ -192,7 +192,7 @@ const commandIncorrectCommand = {
       customData: {
         aid: 75,
         iid: 8,
-        instanceIpAddress: '192.168.1.11',
+        instanceIpAddress: '192.0.2.1',
         instancePort: 46283,
         instanceUsername: '1C:22:3D:E3:CF:34',
       },
@@ -210,7 +210,7 @@ const commandIncorrectCommand = {
 };
 
 describe('doorbell with a camera', () => {
-  const instance = { username: '0E:79:5B:97:C2:E2', ipAddress: '192.168.1.11', port: 51830 };
+  const instance = { username: 'AA:BB:CC:DD:EE:FF', ipAddress: '192.0.2.1', port: 51830 };
   const bell = { ...doorbellTemp, instance } as ServiceType;
   const stream = {
     ...doorbellTemp,
