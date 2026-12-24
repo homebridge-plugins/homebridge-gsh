@@ -4,13 +4,15 @@
 
 ### Show the doorbell on a Google display when it is pressed
 
+**Status: dropped (2026-12-24).** Google's automations don't start on a press of our doorbell, and having the plugin cast the video to a display proved too problematic. The doorbell still announces presses and shows live video when asked for. The notes below are kept for reference.
+
 **Goal:** when someone presses a HomeKit doorbell, a Nest Hub (or other Google display) shows the doorbell's live video, as well as chiming and announcing the visitor.
 
 **What exists today**
 
 - A press is sent to Google as an `ObjectDetection` notification with `objects: { unclassified: 1 }` (`src/types/doorbell.ts`).
 - Cameras stream over WebRTC with `GetCameraStream`, with signaling through the cloud server's `/gsh` endpoint (`src/types/camera.ts`, `cameraSignal` in `src/hap.ts`).
-- The doorbell and its camera need to be one Google device, with both `CameraStream` and `ObjectDetection`. This was tested as a patch on a live system on 2026-12-20, where the doorbell played in the Google Home phone app. It is not in the source yet, and this item depends on it.
+- The doorbell and its camera need to be one Google device, with both `CameraStream` and `ObjectDetection`. This was tested as a patch on a live system on 2026-12-20, where the doorbell played in the Google Home phone app. It is now in the plugin.
 
 **What we know**
 
@@ -44,13 +46,12 @@ automations:
 
 - [ ] If the automation works, document it in the README. No plugin change is needed beyond the combined device.
 - Why it didn't: Google never ran the script (its log showed no attempts), although the same presses were announced on the speakers. So Google receives our notifications but does not use them as an automation starter. Either it does not offer `DoorbellPress` for third-party doorbells, or it blocks the device as a starter (its docs block devices below a 90% Report State success rate). Not settled which.
-- [ ] Since it doesn't, consider having the plugin cast the doorbell to a chosen display when it is pressed. This is a bigger piece of work: it needs a Cast sender in the plugin, a receiver page that plays our WebRTC stream, and a setting for which displays to use.
+- **Dropped:** having the plugin cast the doorbell to a chosen display when it is pressed. It was tried in #131 and #132, which were closed without merging. It needs a Cast sender in the plugin, a receiver page that plays our WebRTC stream, and a setting for which displays to use.
 - [x] Proof of concept, 2026-12-20 (a script on a Mac, not in the plugin): the Doorbell's HomeKit camera stream (672x896 HEVC, via camera-utils' `TierCameraStream`), decrypted with werift's `SrtpSession`, converted by ffmpeg to H.264 HLS in 1-second segments, served over plain HTTP with `Access-Control-Allow-Origin: *`, and cast with the Default Media Receiver (`CC1AD845`). No app registration, HTTPS or RTSP needed. The picture appeared about 9 s after starting and then played without pausing.
   - Keep the audio port open: the camera ends the stream when its audio packets are refused.
   - Send receiver reports and a keyframe request, as the WebRTC bridge does.
   - Ask for the stream as portrait (720x1280): a landscape 1280x720 limit leaves this doorbell only its 336x448 tier.
   - To shorten the delay: cast while the first segments are being made, and start behind the live edge.
-- [ ] Keep press notifications working alongside the video.
 
 **Optional: the spoken announcement**
 
