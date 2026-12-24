@@ -16,10 +16,6 @@ export const CAMERA_TIER_STREAM_TYPE = 'CameraMultiTierRTPStreamManagement';
  * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/camera
  */
 export class Camera extends ghToHap implements ghToHap_t {
-  iceServers: { urls: string | string[]; username?: string; credential?: string }[] = [
-    { urls: 'stun:stun.l.google.com:19302' },
-  ];
-
   constructor(private hap?: { services?: ServiceType[] }) {
     super();
   }
@@ -40,8 +36,20 @@ export class Camera extends ghToHap implements ghToHap_t {
     return !services.some(x => x.type === service.type && sameAccessory(x) && x.iid < service.iid);
   }
 
+  /** A doorbell's camera is not a Google device of its own: the doorbell carries its stream */
+  isOnDoorbell(service: ServiceType): boolean {
+    return (this.hap?.services || []).some(x => x.type === 'Doorbell'
+      && x.aid === service.aid && x.instance?.username === service.instance?.username);
+  }
+
+  /** The stream service of a doorbell's own camera, if its accessory has one */
+  streamForDoorbell(doorbell: ServiceType): ServiceType | undefined {
+    return (this.hap?.services || []).find(x => (x.type === CAMERA_STREAM_TYPE || x.type === CAMERA_TIER_STREAM_TYPE)
+      && x.aid === doorbell.aid && x.instance?.username === doorbell.instance?.username && this.isPrimaryStream(x));
+  }
+
   sync(service: ServiceType) {
-    if (!this.isPrimaryStream(service)) {
+    if (!this.isPrimaryStream(service) || this.isOnDoorbell(service)) {
       return undefined;
     }
     return this.createSyncData(service, {
@@ -59,7 +67,7 @@ export class Camera extends ghToHap implements ghToHap_t {
 
   query(service: ServiceType) {
     // only the primary stream is a Google device; reporting the others would make Home Graph reject the state report
-    if (!this.isPrimaryStream(service)) {
+    if (!this.isPrimaryStream(service) || this.isOnDoorbell(service)) {
       return undefined;
     }
     // online only: this also feeds report state, where QUERY-only fields such as status are rejected (400)
@@ -78,7 +86,7 @@ export class Camera extends ghToHap implements ghToHap_t {
       states: {
         online: true,
         cameraStreamProtocol: 'webrtc',
-        cameraStreamIceServers: JSON.stringify(this.iceServers),
+        // no cameraStreamIceServers: video is for the home network only (Google Home then uses its own STUN servers)
         // the cloud server adds cameraStreamSignalingUrl and cameraStreamAuthToken
       },
     } as any;

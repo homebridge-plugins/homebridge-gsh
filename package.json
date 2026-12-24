@@ -47,7 +47,7 @@
     "build:gen-hap-types": "tsx scripts/gen-hap-types.ts"
   },
   "dependencies": {
-    "@homebridge/camera-utils": "^4.0.0",
+    "@homebridge/camera-utils": "^4.0.1-beta.2",
     "@homebridge/hap-client": "^5.6.0",
     "@homebridge/ws-connect": "^3.0.0",
     "chalk": "^6.0.1",

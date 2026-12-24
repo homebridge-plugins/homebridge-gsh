@@ -1,5 +1,6 @@
 import { ServiceType } from '@homebridge/hap-client';
 import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseCommands } from 'actions-on-google';
+import type { Camera } from './camera.js';
 import { Characteristic } from '../hap-types.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
@@ -8,16 +9,42 @@ import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
  *
  * Exposed as action.devices.types.DOORBELL with the ObjectDetection trait. Doorbell
  * presses are delivered to Google as notifications rather than state, so there is no
- * queryable state beyond online, and no supported commands.
+ * queryable state beyond online.
+ *
+ * With cameras turned on, a doorbell whose accessory has a camera also carries CameraStream, so Google shows its
+ * video on the doorbell itself; the camera is then not a device of its own.
  */
 export class Doorbell extends ghToHap implements ghToHap_t {
+  constructor(private hap?: { types?: Record<string, unknown> }) {
+    super();
+  }
+
+  /** The camera type, when cameras are turned on and this doorbell's accessory has one */
+  private camera(service: ServiceType): Camera | undefined {
+    const camera = this.hap?.types?.CameraRTPStreamManagement as Camera | undefined;
+    return camera?.streamForDoorbell?.(service)
+      ? camera
+      : undefined;
+  }
+
   sync(service: ServiceType) {
     this.lastValues[service.uniqueId] = this.otherValues(service);
+    const hasCamera = !!this.camera(service);
     return this.createSyncData(service, {
       type: 'action.devices.types.DOORBELL',
       traits: [
         'action.devices.traits.ObjectDetection',
+        ...(hasCamera ? ['action.devices.traits.CameraStream'] : []),
       ],
+      ...(hasCamera
+        ? {
+          attributes: {
+            cameraStreamSupportedProtocols: ['webrtc'],
+            cameraStreamNeedAuthToken: true,
+            cameraStreamNeedDrmEncryption: false,
+          },
+        }
+        : {}),
       notificationSupportedByAgent: true,
     });
   }
@@ -68,6 +95,10 @@ export class Doorbell extends ghToHap implements ghToHap_t {
   async execute(service: ServiceType, command: SmartHomeV1ExecuteRequestCommands): Promise<SmartHomeV1ExecuteResponseCommands> {
     if (!command.execution.length) {
       return { ids: [service.uniqueId], status: 'ERROR', debugString: 'missing command' };
+    }
+    const camera = this.camera(service);
+    if (camera && command.execution[0].command === 'action.devices.commands.GetCameraStream') {
+      return camera.execute(service, command);
     }
     return { ids: [service.uniqueId], status: 'ERROR', debugString: `unknown command ${command.execution[0].command}` };
   }

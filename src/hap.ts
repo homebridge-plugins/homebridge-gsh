@@ -35,6 +35,20 @@ import { Window } from './types/window.js';
 import { Camera, CAMERA_STREAM_TYPE, CAMERA_TIER_STREAM_TYPE } from './types/camera.js';
 import { HapCameraStream, TierCameraStream, WebRTCBridge } from '@homebridge/camera-utils/webrtc';
 
+/** A view whose connection never comes up is closed after this long */
+const CAMERA_CONNECT_TIMEOUT = 20_000;
+/** A connection that stays disconnected this long is gone */
+const CAMERA_DISCONNECT_GRACE = 10_000;
+
+/** One viewer of a camera */
+interface CameraSession {
+  stream: HapCameraStream;
+  bridge: WebRTCBridge;
+  /** The WebRTC connection's state */
+  state?: string;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
 export class Hap {
   socket;
   log: Log;
@@ -68,7 +82,7 @@ export class Hap {
   /* GSH Supported types */
   types = {
     Door: new Door(this),
-    Doorbell: new Doorbell(),
+    Doorbell: new Doorbell(this),
     CameraRTPStreamManagement: new Camera(this),
     CameraMultiTierRTPStreamManagement: new Camera(this),
     Fan: new Fan(),
@@ -547,6 +561,11 @@ export class Hap {
         }
       }
       services = services.filter(x => this.types[x.type] !== undefined);
+      // With cameras on, a camera's own motion sensor is left out: Google won't show an accessory that has one as a
+      // camera. With cameras off there are no camera services here, and motion sensors are sent as before.
+      const isCamera = (x: ServiceType) => x.type === CAMERA_STREAM_TYPE || x.type === CAMERA_TIER_STREAM_TYPE;
+      services = services.filter(x => x.type !== 'MotionSensor'
+        || !services.some(y => isCamera(y) && y.aid === x.aid && y.instance?.username === x.instance?.username));
       this.log.debug(`Loaded ${services.length} accessories from Homebridge - pre filter`);
       services = services.filter(x => !this.instanceBlacklist.find(y => y === x?.instance?.username));
       // Pre-compile accessoryFilter strings into RegExp objects
@@ -722,14 +741,31 @@ export class Hap {
   }
 
   /* SPIKE: camera WebRTC sessions; Google may open several per device (it re-offers), so keep them all */
-  private cameraSessions = new Map<string, Set<{ stream: HapCameraStream; bridge: WebRTCBridge }>>();
+  private cameraSessions = new Map<string, Set<CameraSession>>();
 
-  private async closeCameraSession(deviceId: string, session: { stream: HapCameraStream; bridge: WebRTCBridge }) {
+  private async closeCameraSession(deviceId: string, session: CameraSession) {
+    clearTimeout(session.timer);
     if (!this.cameraSessions.get(deviceId)?.delete(session)) {
       return;
     }
     await session.bridge.close().catch(() => undefined);
     await session.stream.stop().catch(() => undefined);
+  }
+
+  private closeCameraSessionAfter(ms: number, deviceId: string, session: CameraSession) {
+    clearTimeout(session.timer);
+    session.timer = setTimeout(() => {
+      this.log.debug(`[camera] closing a view that is ${session.state}`);
+      void this.closeCameraSession(deviceId, session);
+    }, ms);
+    session.timer.unref();
+  }
+
+  /** Close a camera's answered views that nobody is connected to; whether there were any */
+  private async closeUnusedCameraSessions(deviceId: string): Promise<boolean> {
+    const unused = [...(this.cameraSessions.get(deviceId) || [])].filter(session => ['connecting', 'disconnected'].includes(session.state));
+    await Promise.all(unused.map(session => this.closeCameraSession(deviceId, session)));
+    return unused.length > 0;
   }
 
   private async closeAllCameraSessions() {
@@ -758,11 +794,47 @@ export class Hap {
     if (typeof sdp !== 'string' || sdp.length > 100_000 || !sdp.startsWith('v=0') || !sdp.includes('m=video')) {
       throw new Error('A WebRTC offer with a video section is required');
     }
-    const service = this.services.find(x => x.uniqueId === body.deviceId
-      && (x.type === CAMERA_STREAM_TYPE || x.type === CAMERA_TIER_STREAM_TYPE));
+    // a doorbell with a camera is one Google device: its video is its camera's
+    const device = this.services.find(x => x.uniqueId === body.deviceId);
+    const service = device?.type === 'Doorbell'
+      ? (this.types.CameraRTPStreamManagement as Camera | undefined)?.streamForDoorbell(device)
+      : (device?.type === CAMERA_STREAM_TYPE || device?.type === CAMERA_TIER_STREAM_TYPE ? device : undefined);
     if (!service?.instance?.ipAddress) {
       throw new Error(`Camera ${body.deviceId} not found`);
     }
+    const answer = await this.openFreeCameraStream(body.deviceId, service, sdp);
+    // spec: {"action":"answer","sdp":...}; `type` kept as well since the iPhone app accepted it
+    return { action: 'answer', type: 'answer', sdp: answer };
+  }
+
+  /**
+   * Start a view on the first of a camera's streams that is free. A camera can have several, one viewer each, and
+   * one can stay in use after its viewer is gone.
+   */
+  private async openFreeCameraStream(deviceId: string, camera: ServiceType, sdp: string): Promise<string> {
+    const others = this.services.filter(x => x !== camera && x.type === camera.type && x.aid === camera.aid
+      && x.instance?.username === camera.instance.username);
+    for (let retried = false; ; retried = true) {
+      let busy: Error;
+      for (const service of [camera, ...others]) {
+        try {
+          return await this.openCameraSession(deviceId, service, sdp);
+        } catch (e) {
+          if (e?.type !== 'ENDPOINT_BUSY') {
+            throw e;
+          }
+          busy = e;
+        }
+      }
+      // Google asks again without ending the view it gave up on, and those can use up all of a camera's streams
+      if (retried || !await this.closeUnusedCameraSessions(deviceId)) {
+        throw busy;
+      }
+    }
+  }
+
+  /** Start one of a camera's streams for one viewer; resolves with the SDP answer */
+  private async openCameraSession(deviceId: string, service: ServiceType, sdp: string): Promise<string> {
     const iidOf = (type: string) => service.serviceCharacteristics.find(c => c.type === type)?.iid;
     const target = {
       host: service.instance.ipAddress,
@@ -802,20 +874,26 @@ export class Hap {
     const bridge = new WebRTCBridge({
       sessionId: crypto.randomUUID(),
       stream,
-      // offer candidates on the default-route interface only, not Docker bridges, VPNs or other virtual interfaces
+      // offer candidates on the default-route interface only, not Docker bridges, VPNs or other virtual interfaces.
+      // No STUN or TURN servers: video is for the home network only (see the README)
       iceInterface: 'default-route',
       debug: m => this.log.debug(`[camera] ${service.serviceName} ${m}`),
       warn: m => this.log.warn(`[camera] ${service.serviceName} ${m}`),
     });
-    const session = { stream, bridge };
-    if (!this.cameraSessions.has(body.deviceId)) {
-      this.cameraSessions.set(body.deviceId, new Set());
+    const session: CameraSession = { stream, bridge, state: 'new' };
+    if (!this.cameraSessions.has(deviceId)) {
+      this.cameraSessions.set(deviceId, new Set());
     }
-    this.cameraSessions.get(body.deviceId).add(session);
+    this.cameraSessions.get(deviceId).add(session);
     bridge.onConnectionState((state) => {
-      this.log.info(`[camera] ${service.serviceName} ${state} (${this.cameraSessions.get(body.deviceId)?.size} open)`);
+      this.log.info(`[camera] ${service.serviceName} ${state} (${this.cameraSessions.get(deviceId)?.size} open)`);
+      session.state = state;
+      clearTimeout(session.timer);
       if (['failed', 'closed', 'stalled'].includes(state)) {
-        void this.closeCameraSession(body.deviceId, session);
+        void this.closeCameraSession(deviceId, session);
+      } else if (state === 'disconnected') {
+        // Google does not say when a view ends
+        this.closeCameraSessionAfter(CAMERA_DISCONNECT_GRACE, deviceId, session);
       }
     });
     const started = Date.now();
@@ -824,11 +902,13 @@ export class Hap {
       answer = await bridge.answer(sdp);
     } catch (e) {
       // a refused offer (e.g. the camera is already streaming) must not stay counted as open
-      await this.closeCameraSession(body.deviceId, session);
+      await this.closeCameraSession(deviceId, session);
       throw e;
     }
+    if (session.state !== 'connected') {
+      this.closeCameraSessionAfter(CAMERA_CONNECT_TIMEOUT, deviceId, session);
+    }
     this.log.info(`[camera] ${service.serviceName} answer in ${Date.now() - started} ms`);
-    // spec: {"action":"answer","sdp":...}; `type` kept as well since the iPhone app accepted it
-    return { action: 'answer', type: 'answer', sdp: answer };
+    return answer;
   }
 }
