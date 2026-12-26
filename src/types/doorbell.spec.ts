@@ -1,6 +1,7 @@
 import { ServiceType } from '@homebridge/hap-client';
 import { describe, expect, it } from 'vitest';
 import { Characteristic } from '../hap-types';
+import { Camera } from './camera';
 import { Doorbell } from './doorbell';
 const doorbell = new Doorbell();
 
@@ -136,7 +137,7 @@ const doorbellTemp: ServiceType = {
   'instance': {
     'name': 'Default Model',
     'username': '69:62:B7:AE:38:D4',
-    'ipAddress': '192.168.1.11',
+    'ipAddress': '192.0.2.1',
     'port': 51830,
     connectionFailedCount: 0,
     services: [],
@@ -151,7 +152,7 @@ const commandOnOff = {
       customData: {
         aid: 75,
         iid: 8,
-        instanceIpAddress: '192.168.1.11',
+        instanceIpAddress: '192.0.2.1',
         instancePort: 46283,
         instanceUsername: '1C:22:3D:E3:CF:34',
       },
@@ -174,7 +175,7 @@ const commandMalformed = {
       customData: {
         aid: 75,
         iid: 8,
-        instanceIpAddress: '192.168.1.11',
+        instanceIpAddress: '192.0.2.1',
         instancePort: 46283,
         instanceUsername: '1C:22:3D:E3:CF:34',
       },
@@ -191,7 +192,7 @@ const commandIncorrectCommand = {
       customData: {
         aid: 75,
         iid: 8,
-        instanceIpAddress: '192.168.1.11',
+        instanceIpAddress: '192.0.2.1',
         instancePort: 46283,
         instanceUsername: '1C:22:3D:E3:CF:34',
       },
@@ -207,3 +208,56 @@ const commandIncorrectCommand = {
     },
   ],
 };
+
+describe('doorbell with a camera', () => {
+  const instance = { username: 'AA:BB:CC:DD:EE:FF', ipAddress: '192.0.2.1', port: 51830 };
+  const bell = { ...doorbellTemp, instance } as ServiceType;
+  const stream = {
+    ...doorbellTemp,
+    iid: 20,
+    uuid: '00000110-0000-1000-8000-0026BB765291',
+    type: 'CameraRTPStreamManagement',
+    uniqueId: 'stream',
+    instance,
+  } as ServiceType;
+  const getCameraStream: any = {
+    devices: [{ id: bell.uniqueId }],
+    execution: [{ command: 'action.devices.commands.GetCameraStream', params: { StreamToChromecast: false, SupportedStreamProtocols: ['webrtc'] } }],
+  };
+  /** Cameras turned on: the camera type exists, and sees the doorbell and its camera */
+  const withCameras = () => {
+    const hap: any = { services: [bell, stream] };
+    hap.types = { CameraRTPStreamManagement: new Camera(hap) };
+    return { doorbell: new Doorbell(hap), camera: hap.types.CameraRTPStreamManagement as Camera };
+  };
+
+  it('carries the camera\'s stream, alongside the press notifications', () => {
+    const response: any = withCameras().doorbell.sync(bell);
+    expect(response.type).toBe('action.devices.types.DOORBELL');
+    expect(response.traits).toEqual(['action.devices.traits.ObjectDetection', 'action.devices.traits.CameraStream']);
+    expect(response.attributes).toEqual({ cameraStreamSupportedProtocols: ['webrtc'], cameraStreamNeedAuthToken: true, cameraStreamNeedDrmEncryption: false });
+    expect(response.notificationSupportedByAgent).toBe(true);
+  });
+
+  it('answers GetCameraStream for its camera', async () => {
+    const response: any = await withCameras().doorbell.execute(bell, getCameraStream);
+    expect(response.ids).toEqual([bell.uniqueId]);
+    expect(response.status).toBe('SUCCESS');
+    expect(response.states.cameraStreamProtocol).toBe('webrtc');
+  });
+
+  it('leaves the camera out as a device of its own, and finds its stream', () => {
+    const { camera } = withCameras();
+    expect(camera.sync(stream)).toBeUndefined();
+    expect(camera.query(stream)).toBeUndefined();
+    expect(camera.streamForDoorbell(bell)).toBe(stream);
+  });
+
+  it('is a plain doorbell when cameras are turned off', async () => {
+    const doorbell = new Doorbell({ types: {} });
+    const response: any = doorbell.sync(bell);
+    expect(response.traits).toEqual(['action.devices.traits.ObjectDetection']);
+    expect(response.attributes).toBeUndefined();
+    expect((await doorbell.execute(bell, getCameraStream)).status).toBe('ERROR');
+  });
+});

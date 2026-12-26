@@ -3,6 +3,9 @@ import type { SmartHomeV1ExecuteRequestCommands, SmartHomeV1ExecuteResponseComma
 import { Characteristic } from '../hap-types.js';
 import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
 
+/**
+ * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/blinds
+ */
 export class WindowCovering extends ghToHap implements ghToHap_t {
   sync(service: ServiceType) {
 
@@ -12,14 +15,13 @@ export class WindowCovering extends ghToHap implements ghToHap_t {
         'action.devices.traits.OpenClose',
       ],
       attributes: {
-        openDirection: ['UP', 'DOWN'],
+        // no openDirection: HomeKit only has one position, and Google expects a separate one for each direction listed
       },
     });
   }
 
   query(service: ServiceType) {
     return {
-      on: true,
       online: true,
       openPercent: service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentPosition).value,
     };

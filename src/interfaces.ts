@@ -9,12 +9,14 @@ export interface PluginConfig extends PlatformConfig {
   debug?: boolean;
   twoFactorAuthPin: string;
   disablePinCodeRequirement?: boolean;
+  requirePinForOpenClose?: boolean;
   instanceBlacklist?: Array<string>;
   accessoryFilter?: Array<string>;
   accessoryFilterInverse?: boolean;
   accessorySerialFilter?: Array<string>;
   forceFahrenheit?: boolean;
   betaServer?: boolean;
+  enableCameras?: boolean;
   showHeaterCoolerAsACUnit?: boolean;
   discoveryTimeout?: number;
   discoveryWait?: number;
