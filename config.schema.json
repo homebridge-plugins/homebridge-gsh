@@ -41,6 +41,11 @@
         "title": "Disable Pin Code Requirement",
         "type": "boolean"
       },
+      "requirePinForOpenClose": {
+        "title": "Require Pin Code for Doors and Windows",
+        "type": "boolean",
+        "default": false
+      },
       "debug": {
         "title": "Enable Debug Logging",
         "type": "boolean"
@@ -104,6 +109,11 @@
         "type": "boolean",
         "default": false
       },
+      "enableCameras": {
+        "title": "Enable cameras (Experimental)",
+        "type": "boolean",
+        "default": false
+      },
       "combineSensors": {
         "title": "Sensor services to be combined (Experimental)",
         "type": "boolean",
@@ -137,6 +147,13 @@
         },
         {
           "key": "disablePinCodeRequirement"
+        },
+        {
+          "type": "help",
+          "helpvalue": "<em class='primary-text'>Opening a garage door always asks for your pin code. Check the box below to also ask for it when closing a garage door, and when opening or closing doors and windows.</em>"
+        },
+        {
+          "key": "requirePinForOpenClose"
         },
         {
           "type": "help",
@@ -228,6 +245,11 @@
           "helpvalue": "<h5><B>Force Heater-Cooler devices to show as AC_UNIT</b></h5><em class='primary-text'>This makes heater cooler advertise as an air conditioning unit.</em>"
         },
         "showHeaterCoolerAsACUnit",
+        {
+          "type": "help",
+          "helpvalue": "<h5><B>Enable cameras</b></h5><em class='primary-text'>Adds your HomeKit cameras to Google Home, with live video. Video only works while your phone or display is on your home network, or connected to it with a VPN.</em>"
+        },
+        "enableCameras",
         {
           "type": "help",
           "helpvalue": "<h5><B>Combine sensor services</b></h5><em class='primary-text'>Combines sensor servic(es) within a homebridge accessory, and exposes to inside of non-sensor device if possible, or single device. This will help reduce the number of exposed google devices.</em>"

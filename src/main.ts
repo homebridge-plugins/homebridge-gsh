@@ -54,6 +54,7 @@ export class Plugin {
     const socket = new WebSocket(`${serverUrl}?${querystring.stringify(qs)}`, { options: options });
 
     this.hap = new Hap(socket, this.log, this.homebridgeConfig.bridge.pin, this.config, this.api);
+    this.api.on('shutdown', () => this.hap.shutdown());
 
     // listen for websocket status events, connect and disconnect events, errors, etc.
     socket.on('websocket-status', (status) => {
@@ -63,6 +64,18 @@ export class Plugin {
     socket.on('json', async (req) => {
       if (req.serverMessage) {
         this.log.warn(`Cloud Server Message: ${req.serverMessage}`);
+      }
+
+      // SPIKE: Google CameraStream WebRTC signaling relayed from /gsh
+      if (req.body?.action && req.body?.deviceId) {
+        let body;
+        try {
+          body = await this.hap.cameraSignal(req.body);
+        } catch (e) {
+          this.log.error(`[camera] signaling failed: ${e.message}`);
+          body = { error: e.message };
+        }
+        return socket.sendJson({ type: 'response', requestId: req.requestId, body });
       }
 
       if (!req.body || !req.body.inputs) {

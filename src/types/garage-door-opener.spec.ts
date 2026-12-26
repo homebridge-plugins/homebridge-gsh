@@ -13,9 +13,8 @@ describe('garageDoorOpener', () => {
       expect(response.traits).not.toContain('action.devices.traits.Brightness');
       expect(response.traits).not.toContain('action.devices.traits.ColorSetting');
       expect(response.attributes).toBeDefined();
-      expect(response.attributes.openDirection).toBeDefined();
-      expect(response.attributes.openDirection).toContain('UP');
-      expect(response.attributes.openDirection).toContain('DOWN');
+      expect(response.attributes.openDirection).toBeUndefined();
+      expect(response.attributes.discreteOnlyOpenClose).toBe(true);
       // await sleep(10000)
     });
   });
@@ -23,7 +22,7 @@ describe('garageDoorOpener', () => {
     it('garageDoorOpener with OpenClose only', async () => {
       const response = garageDoorOpener.query(garageDoorOpenerServiceOpenClose);
       expect(response).toBeDefined();
-      expect(response.on).toBeDefined();
+      expect(response).not.toHaveProperty('on');
       expect(response.openPercent).toBeDefined();
       // await sleep(10000)
     });

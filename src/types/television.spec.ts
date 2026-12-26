@@ -41,7 +41,6 @@ describe('television', () => {
   describe('sync message', () => {
     it('television with On/Off only', async () => {
       const attributes = {
-        'availableApplications': [],
         'commandOnlyOnOff': false,
         'queryOnlyOnOff': false,
         'supportActivityState': false,
@@ -52,6 +51,7 @@ describe('television', () => {
       expect(response).toBeDefined();
       expect(response.type).toBe('action.devices.types.TV');
       expect(response.traits).toContain('action.devices.traits.OnOff');
+      expect(response.traits).not.toContain('action.devices.traits.AppSelector');
       expect(response.traits).not.toContain('action.devices.traits.Brightness');
       expect(response.traits).not.toContain('action.devices.traits.ColorSetting');
       expect(response.attributes).toEqual(attributes);

@@ -48,12 +48,7 @@ describe('thermostat', () => {
       expect(response.traits).not.toContain('action.devices.traits.Brightness');
       expect(response.traits).not.toContain('action.devices.traits.ColorSetting');
       expect(response.attributes).toBeDefined();
-      expect(response.attributes.availableThermostatModes).toBeDefined();
-      expect(response.attributes.availableThermostatModes).toContain('off');
-      expect(response.attributes.availableThermostatModes).toContain('heat');
-      expect(response.attributes.availableThermostatModes).toContain('cool');
-      expect(response.attributes.availableThermostatModes).toContain('heatcool');
-      expect(response.attributes.availableThermostatModes).not.toContain('auto');
+      expect(response.attributes.availableThermostatModes).toEqual(['off', 'heat', 'cool', 'heatcool']);
       expect(response.attributes.thermostatTemperatureUnit).toBeDefined();
       // await sleep(10000)
     });
@@ -66,12 +61,7 @@ describe('thermostat', () => {
       expect(response.traits).not.toContain('action.devices.traits.Brightness');
       expect(response.traits).not.toContain('action.devices.traits.ColorSetting');
       expect(response.attributes).toBeDefined();
-      expect(response.attributes.availableThermostatModes).toBeDefined();
-      expect(response.attributes.availableThermostatModes).toContain('off');
-      expect(response.attributes.availableThermostatModes).toContain('heat');
-      expect(response.attributes.availableThermostatModes).toContain('cool');
-      expect(response.attributes.availableThermostatModes).not.toContain('heatcool');
-      expect(response.attributes.availableThermostatModes).toContain('auto');
+      expect(response.attributes.availableThermostatModes).toEqual(['off', 'heat', 'cool', 'auto']);
       expect(response.attributes.thermostatTemperatureUnit).toBeDefined();
       // await sleep(10000)
     });
@@ -98,6 +88,36 @@ describe('thermostat', () => {
       expect(response.thermostatMode).toBeDefined();
       expect(response.thermostatTemperatureAmbient).toBeDefined();
       // await sleep(10000)
+    });
+
+    it.each([
+      [0, { thermostatMode: 'off', thermostatTemperatureSetpoint: 21 }],
+      [1, { thermostatMode: 'heat', thermostatTemperatureSetpoint: 21 }],
+      [2, { thermostatMode: 'cool', thermostatTemperatureSetpoint: 21 }],
+      [3, { thermostatMode: 'heatcool', thermostatTemperatureSetpointLow: 18, thermostatTemperatureSetpointHigh: 27 }],
+    ])('target state %i sends a setpoint or a range, never both', (target, expected) => {
+      const service = {
+        serviceCharacteristics: [
+          { uuid: Characteristic.CurrentHeatingCoolingState, value: 0 },
+          { uuid: Characteristic.TargetHeatingCoolingState, value: target },
+          { uuid: Characteristic.TargetTemperature, value: 21 },
+          { uuid: Characteristic.CurrentTemperature, value: 22 },
+          { uuid: Characteristic.HeatingThresholdTemperature, value: 18 },
+          { uuid: Characteristic.CoolingThresholdTemperature, value: 27 },
+        ],
+      } as any;
+      expect(thermostat.query(service)).toEqual({ online: true, activeThermostatMode: 'off', thermostatTemperatureAmbient: 22, ...expected });
+    });
+
+    it('sends the temperature range only when the device has one', () => {
+      const withRange = {
+        ...thermostatTemp,
+        serviceCharacteristics: thermostatTemp.serviceCharacteristics.map(
+          x => x.uuid === Characteristic.TargetTemperature ? { ...x, minValue: 10, maxValue: 38 } : x,
+        ),
+      } as any;
+      expect((thermostat.sync(withRange) as any).attributes.thermostatTemperatureRange).toEqual({ minThresholdCelsius: 10, maxThresholdCelsius: 38 });
+      expect((thermostat.sync(thermostatTemp) as any).attributes.thermostatTemperatureRange).toBeUndefined();
     });
   });
 
