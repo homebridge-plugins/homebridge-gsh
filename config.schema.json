@@ -18,18 +18,15 @@
         "title": "Name",
         "type": "string",
         "default": "Google Smart Home",
-        "minLength": 1,
-        "required": true
+        "minLength": 1
       },
       "token": {
         "title": "Token",
-        "type": "string",
-        "required": true
+        "type": "string"
       },
       "notice": {
         "title": "Notice",
         "type": "string",
-        "required": true,
         "default": "Keep your token a secret!"
       },
       "twoFactorAuthPin": {
@@ -119,7 +116,8 @@
         "type": "boolean",
         "default": false
       }
-    }
+    },
+    "required": ["name"]
   },
   "layout": [
     {

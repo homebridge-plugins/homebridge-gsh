@@ -2,6 +2,14 @@
 
 All notable changes to `homebridge-gsh` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## v4.2.2 (2026-12-28)
+
+### Fixes
+
+- Fix the way required settings are listed in the settings schema, which Homebridge's plugin checks reported as a problem.
+- Declare HAP support with the `supports-hap` keyword, which Homebridge's plugin checks now ask for.
+- Dependency updates, including security fixes
+
 ## v4.2.1 (2026-12-26)
 
 ### Changes
