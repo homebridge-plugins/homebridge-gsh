@@ -2,7 +2,7 @@
   "name": "homebridge-gsh",
   "displayName": "Homebridge Google Smart Home",
   "type": "module",
-  "version": "4.2.1",
+  "version": "4.2.2",
   "description": "Google Smart Home",
   "homepage": "https://github.com/homebridge-plugins/homebridge-gsh/blob/latest/README.md",
   "license": "GPL-3.0",
@@ -15,6 +15,7 @@
   },
   "keywords": [
     "homebridge-plugin",
+    "supports-hap",
     "google smart home",
     "google-smart-home",
     "google home",
@@ -111,6 +112,9 @@
     "@types/express-serve-static-core": "4.19.9",
     "actions-on-google": {
       "uuid": "^11.0.0"
+    },
+    "oxfmt": {
+      "tinypool": "^2.1.2"
     }
   }
 }
