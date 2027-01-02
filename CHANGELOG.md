@@ -6,6 +6,7 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 
 ### Fixes
 
+- Changing a light's brightness works again. Before, Homebridge refused the change and Google was told the light was offline.
 - Pin codes are no longer written to the log. Before, debug logging included the pin code you say to Google to open a lock or garage door, and the Homebridge pin could be logged, and sent to the cloud server, when a bridge refused it.
 - A Homebridge bridge that starts after the plugin is now found and added without a restart. A bridge that is briefly away keeps its devices in Google Home.
 - Smoke, carbon monoxide, contact, motion and occupancy sensors, alarms, locks and garage doors without a known state now show as offline, instead of as safe, closed or armed.
