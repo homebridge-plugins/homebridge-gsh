@@ -13,12 +13,15 @@ import { createHash } from 'node:crypto';
 import { Battery } from './types/battery-status.js';
 import { CarbonMonoxideSensor } from './types/carbon-monoxide-sensor.js';
 import { ContactSensor } from './types/contact-sensor.js';
+import { AirPurifier } from './types/air-purifier.js';
 import { Door } from './types/door.js';
 import { Doorbell } from './types/doorbell.js';
 import { Fan, Fanv2 } from './types/fan.js';
 import { GarageDoorOpener } from './types/garage-door-opener.js';
 import { HeaterCooler } from './types/heater-cooler.js';
 import { HumiditySensor } from './types/humidity-sensor.js';
+import { HumidifierDehumidifier } from './types/humidifier-dehumidifier.js';
+import { LeakSensor } from './types/leak-sensor.js';
 import { Lightbulb } from './types/lightbulb.js';
 import { LockMechanism } from './types/lock-mechanism.js';
 import { MotionSensor } from './types/motion-sensor.js';
@@ -32,6 +35,7 @@ import { Television } from './types/television.js';
 import { TemperatureSensor } from './types/temperature-sensor.js';
 import { Thermostat } from './types/thermostat.js';
 import { WindowCovering } from './types/window-covering.js';
+import { Valve } from './types/valve.js';
 import { Window } from './types/window.js';
 import { Camera, CAMERA_STREAM_TYPE, CAMERA_TIER_STREAM_TYPE } from './types/camera.js';
 import { HapCameraStream, TierCameraStream, WebRTCBridge } from '@homebridge/camera-utils/webrtc';
@@ -89,6 +93,7 @@ export class Hap {
 
   /* GSH Supported types */
   types = {
+    AirPurifier: new AirPurifier(),
     Door: new Door(this),
     Doorbell: new Doorbell(this),
     CameraRTPStreamManagement: new Camera(this),
@@ -98,6 +103,8 @@ export class Hap {
     GarageDoorOpener: new GarageDoorOpener(this),
     HeaterCooler: new HeaterCooler(this),
     HumiditySensor: new HumiditySensor(),
+    HumidifierDehumidifier: new HumidifierDehumidifier(),
+    LeakSensor: new LeakSensor(),
     Lightbulb: new Lightbulb(),
     LockMechanism: new LockMechanism(),
     Outlet: new Switch(),
@@ -106,6 +113,7 @@ export class Hap {
     Television: new Television(this),
     TemperatureSensor: new TemperatureSensor(this),
     Thermostat: new Thermostat(this),
+    Valve: new Valve(),
     Window: new Window(this),
     WindowCovering: new WindowCovering(),
     SmartSpeaker: new Speaker(this),
@@ -167,6 +175,7 @@ export class Hap {
     Characteristic.CurrentMediaState,
     Characteristic.MotionDetected,
     Characteristic.SmokeDetected,
+    Characteristic.LeakDetected,
     Characteristic.StatusLowBattery,
     Characteristic.BatteryLevel,
     Characteristic.ProgrammableSwitchEvent,

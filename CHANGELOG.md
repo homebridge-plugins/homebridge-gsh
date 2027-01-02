@@ -2,6 +2,19 @@
 
 All notable changes to `homebridge-gsh` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## v4.3.0 (unreleased)
+
+### Changes
+
+- New device types: leak sensors, air purifiers, humidifiers and dehumidifiers, and valves, including sprinklers, showers and faucets. Thanks to @pauleec for the idea and first version.
+- Speakers that are not part of a TV are now sent to Google as speakers, with volume and mute. The speakers of cameras and doorbells are not. Thanks to @banboobee. #101
+- TVs whose speaker has a volume level can now be set to a volume, and report it to Google. Thanks to @banboobee. #101
+
+### Fixes
+
+- Muting a TV or changing its volume is now reported to Google right away. Thanks to @banboobee. #101
+- "Turn the volume up by 5" now changes a TV's volume by 5 steps instead of 1. Thanks to @banboobee. #101
+
 ## v4.2.4 (unreleased)
 
 ### Fixes
