@@ -2,6 +2,20 @@
 
 All notable changes to `homebridge-gsh` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+### Fixes
+
+- Pin codes are no longer written to the log. Before, debug logging included the pin code you say to Google to open a lock or garage door, and the Homebridge pin could be logged, and sent to the cloud server, when a bridge refused it.
+- A Homebridge bridge that starts after the plugin is now found and added without a restart. A bridge that is briefly away keeps its devices in Google Home.
+- Smoke, carbon monoxide, contact, motion and occupancy sensors, alarms, locks and garage doors without a known state now show as offline, instead of as safe, closed or armed.
+- Devices on a bridge that can't be reached now show as offline, instead of with their last known state.
+- An unexpected error while answering Google no longer stops Homebridge.
+
+### Changes
+
+- The certificate of the beta server is now checked, like that of the normal server.
+
 ## v4.2.3 (2027-01-01)
 
 ### Changes

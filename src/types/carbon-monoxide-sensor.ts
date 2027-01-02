@@ -28,11 +28,16 @@ export class CarbonMonoxideSensor extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const value = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CarbonMonoxideDetected)?.value;
+    if (value === undefined || value === null) {
+      return { online: false } as any; // not measured yet: never make up a safe state
+    }
+
     return {
       online: true,
       currentSensorStateData: [{
         name: 'CarbonMonoxideLevel',
-        currentSensorState: service.serviceCharacteristics.find(x => x.uuid === Characteristic.CarbonMonoxideDetected)?.value
+        currentSensorState: value
           ? 'carbon monoxide detected'
           : 'no carbon monoxide detected',
       }],

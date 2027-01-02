@@ -105,10 +105,13 @@ export class Sensor extends ghToHap implements ghToHap_t {
       return response;
     }
     // root node or received root node response. collect secondary responses.
-    this.secondaryServices[service.uniqueId]?.forEach(sensor => {
-      const update = this.hap.sensorTypes[sensor.type].query(sensor);
-      Object.assign(response, update);
-    });
+    const updates = (this.secondaryServices[service.uniqueId] ?? []).map(sensor => this.hap.sensorTypes[sensor.type].query(sensor));
+    // a sensor without a value is left out, so it doesn't make the others offline
+    const known = updates.filter(update => update.online !== false);
+    if (updates.length && !known.length) {
+      return { online: false } as any;
+    }
+    Object.assign(response, ...known);
     // console.log(response);
 
     return response;

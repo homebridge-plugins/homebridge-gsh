@@ -22,9 +22,14 @@ export class OccupancySensor extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const value = service.serviceCharacteristics.find(x => x.uuid === Characteristic.OccupancyDetected)?.value;
+    if (value === undefined || value === null) {
+      return { online: false } as any; // not measured yet: never make up a occupancy state
+    }
+
     return {
       online: true,
-      occupancy: service.serviceCharacteristics.find(x => x.uuid === Characteristic.OccupancyDetected)?.value ? 'OCCUPIED' : 'UNOCCUPIED',
+      occupancy: value ? 'OCCUPIED' : 'UNOCCUPIED',
     } as any;
   }
 

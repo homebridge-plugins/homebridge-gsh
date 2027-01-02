@@ -32,11 +32,16 @@ export class GarageDoorOpener extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const value = service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentDoorState)?.value;
+    if (value === undefined || value === null) {
+      return { online: false } as any; // not measured yet: never make up a door state
+    }
+
     /**
      * GSH impliments garrage door as an open percentage, while HomeKit impliments it as open/closed/opening/closing
      * To work around this we just set the values to something that works.
      */
-    const currentDoorState: number = Number(service.serviceCharacteristics.find(x => x.uuid === Characteristic.CurrentDoorState).value);
+    const currentDoorState: number = Number(value);
     // open, closed, opening, closing, stopped
     const openPercent = [100, 0, 50, 50, 50, 50][currentDoorState];
 

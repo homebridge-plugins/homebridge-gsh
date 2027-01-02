@@ -6,7 +6,7 @@ import { debounceTime, map } from 'rxjs/operators';
 import { Characteristic } from './hap-types.js';
 
 import { PluginConfig } from './interfaces.js';
-import { Log } from './logger.js';
+import { Log, redact, stringifyForLog } from './logger.js';
 
 import type { API } from 'homebridge';
 import { createHash } from 'node:crypto';
@@ -49,6 +49,9 @@ interface CameraSession {
   timer?: ReturnType<typeof setTimeout>;
 }
 
+/* When to search again for bridges that were not found yet, in minutes. The last one repeats. */
+const SEARCH_AGAIN_MINUTES = [1, 2, 5, 10, 30];
+
 export class Hap {
   socket;
   log: Log;
@@ -62,6 +65,10 @@ export class Hap {
   private discoveryTimeout: NodeJS.Timeout;
   // eslint-disable-next-line no-undef
   private syncTimeout: NodeJS.Timeout;
+  // eslint-disable-next-line no-undef
+  private reloadTimeout: NodeJS.Timeout;
+  // eslint-disable-next-line no-undef
+  private searchTimeout: NodeJS.Timeout;
   private api: API;
   private configDiscoveryTimeout: number;
   private configDiscoveryWait: number;
@@ -224,9 +231,15 @@ export class Hap {
 
           query(service) {
             const response = super.query(service);
+            if (response?.online === false) {
+              return response;
+            }
             this.secondaryServices[service.uniqueId]?.forEach(secondary => {
               const update = this.types[secondary.type].query(secondary, response);
-              Object.assign(response, update);
+              // a sensor without a value doesn't make the device it belongs to offline
+              if (update?.online !== false) {
+                Object.assign(response, update);
+              }
             });
             return response;
           }
@@ -261,7 +274,8 @@ export class Hap {
       .subscribe((data) => {
         const pendingStateReport = this.pendingStateReport;
         this.pendingStateReport = [];
-        this.processPendingStateReports(pendingStateReport);
+        this.processPendingStateReports(pendingStateReport)
+          .catch(e => this.log.error(`Failed to send a state report: ${e.message}`));
       });
   }
 
@@ -300,17 +314,46 @@ export class Hap {
     this.discoveryTimeout = setTimeout(() => {
       this.log.debug('No more instances discovered, publishing services');
       this.hapClient.removeListener('instance-discovered', this.waitForNoMoreDiscoveries);
-      this.start();
-      this.requestSync();
-      this.hapClient.on('instance-discovered', this.requestSync.bind(this));  // Request sync on new instance discovery
+      this.startAndSync();
+      // a bridge that is new, moved or has other accessories
+      this.hapClient.on('instance-discovered', this.reloadSoon);
+      this.searchAgain();
     }, this.configDiscoveryTimeout * 1000);
   };
+
+  private startAndSync() {
+    this.start()
+      .then(() => this.requestSync())
+      .catch(e => this.log.error(`Failed to load the accessories: ${e.message}`));
+  }
+
+  private reloadSoon = () => {
+    clearTimeout(this.reloadTimeout);
+    this.reloadTimeout = setTimeout(() => this.startAndSync(), this.configDiscoveryTimeout * 1000);
+  };
+
+  /**
+   * hap-client stops searching after the discovery timeout, so a bridge that starts later is only found by
+   * searching again. Bridges that are already known and didn't change are not reported again.
+   */
+  private searchAgain(attempt = 0) {
+    const minutes = SEARCH_AGAIN_MINUTES[Math.min(attempt, SEARCH_AGAIN_MINUTES.length - 1)];
+    this.searchTimeout = setTimeout(() => {
+      this.hapClient.refreshInstances();
+      this.searchAgain(attempt + 1);
+    }, minutes * 60 * 1000);
+  }
 
   /**
    * Start processing
    */
   async start() {
-    this.services = await this.loadAccessories();
+    const loaded = await this.loadAccessories();
+    // A bridge that doesn't answer right now still has its devices. Without them in the next SYNC, Google would
+    // remove them from their rooms and routines.
+    const missing = (this.services || []).filter(x => !loaded.some(y => y.instance?.username === x.instance?.username)
+      && !this.isBridgeAnswering(x.instance?.username));
+    this.services = [...loaded, ...missing];
     this.log.info(`Discovered ${this.services.length} accessories`);
     this.ready = true;
     await this.buildSyncResponse();
@@ -323,6 +366,12 @@ export class Hap {
       this.handleServiceUpdate(services);
       // this.reportStateSubject.next(services[0].uniqueId);
     });
+  }
+
+  /** Whether the last read from a bridge worked */
+  private isBridgeAnswering(username: string): boolean {
+    const instance = (this.hapClient as any).instances?.find(x => x.username === username);
+    return !!instance && !instance.connectionFailedCount;
   }
 
   /**
@@ -389,6 +438,8 @@ export class Hap {
     }
     this.shuttingDown = true;
     clearTimeout(this.syncTimeout);
+    clearTimeout(this.reloadTimeout);
+    clearTimeout(this.searchTimeout);
     void this.closeAllCameraSessions();
 
     if (this.offlineReport && this.socket.isConnected()) {
@@ -427,7 +478,10 @@ export class Hap {
       response[device.id] = {};
       if (service) {
         try {
-          await this.getStatus(service);
+          // hap-client answers undefined when it can't reach the bridge
+          if (!await this.getStatus(service)) {
+            throw new Error('its bridge can\'t be reached');
+          }
         } catch (e) {
           // hap-client 5.5+ throws when the accessory answers a read with a HAP error (e.g. -70402, not responding)
           this.log.warn(`QUERY: ${service.serviceName} did not respond: ${e.message}`);
@@ -446,7 +500,7 @@ export class Hap {
           this.log.error(`Unexpected query response ${target.serviceName} instead of ${service.serviceName}. ${update}`);
           continue;
         }
-        response[device.id] = update;
+        response[device.id] = update.online === false ? { ...update, status: 'OFFLINE', errorCode: 'deviceOffline' } : update;
       }
     }
 
@@ -488,16 +542,18 @@ export class Hap {
             } catch (error) {
               if (this.config.debug) {
                 this.log.debug(`Error executing service: ${JSON.stringify(service)}`);
-                this.log.debug(`Error executing command: ${JSON.stringify(command)}`);
+                this.log.debug(`Error executing command: ${stringifyForLog(command)}`);
                 this.log.debug(error);
               }
-              this.log.error(`Error executing command: ${error.message}`);
+              // hap-client puts the Homebridge pin in the message when a bridge refuses it
+              const message = redact(error.message, [this.pin]);
+              this.log.error(`Error executing command: ${message}`);
               response.push({
                 ids: [device.id],
                 status: 'ERROR',
                 // errorCode is required with ERROR: https://developers.home.google.com/cloud-to-cloud/intents/errors-exceptions
                 errorCode: error?.name === 'HapCharacteristicError' ? 'deviceOffline' : 'transientError',
-                debugString: error.message,
+                debugString: message,
               });
             }
           }
@@ -527,7 +583,7 @@ export class Hap {
     }
     try {
       const { id, ...states } = (this.types[service.type].query(service) || {}) as any;
-      if (id || !Object.keys(states).length) {
+      if (id || !Object.keys(states).length || states.online === false) {
         return result;
       }
       return { ...result, states: { online: true, ...states } };
@@ -601,9 +657,7 @@ export class Hap {
       services = services.map(service => {
         return {
           ...service,
-          uniqueId: createHash('sha256')
-            .update(`${service.instance.username}${service.aid}${service.iid}${service.uuid}`)
-            .digest('hex'),
+          uniqueId: this.uniqueIdOf(service),
         };
       });      // The embeded uniqueId formula is different with Hap Client
       this.log.debug(`Returned ${services.length} accessories from Homebridge - post filter`);
@@ -616,6 +670,29 @@ export class Hap {
       }
       return [];
     });
+  }
+
+  private uniqueIdOf(service: ServiceType): string {
+    return createHash('sha256')
+      .update(`${service.instance.username}${service.aid}${service.iid}${service.uuid}`)
+      .digest('hex');
+  }
+
+  /**
+   * Read the current values of all services, with one request per bridge
+   * @returns the unique ids of the services that answered
+   */
+  private async refreshAllValues(): Promise<Set<string>> {
+    const current = new Map((await this.hapClient.getAllServices()).map(x => [this.uniqueIdOf(x), x]));
+    for (const service of this.services) {
+      for (const characteristic of service.serviceCharacteristics) {
+        const read = current.get(service.uniqueId)?.serviceCharacteristics.find(x => x.iid === characteristic.iid);
+        if (read) {
+          characteristic.value = read.value;
+        }
+      }
+    }
+    return new Set(current.keys());
   }
 
   /**
@@ -671,6 +748,8 @@ export class Hap {
       return;
     }
 
+    const answered = await this.refreshAllValues();
+
     this.services
       .filter((service) => this.types?.[service.type]?.query)
       .map((service) => {
@@ -682,7 +761,7 @@ export class Hap {
         }
 
         const { id = service.uniqueId, ...update } = result;
-        states[id] = update;
+        states[id] = answered.has(service.uniqueId) ? update : { online: false };
       });
 
     return await this.sendStateReport(states);
@@ -735,6 +814,8 @@ export class Hap {
     if (this.syncTimeout) {
       clearTimeout(this.syncTimeout);
     }
+    clearTimeout(this.reloadTimeout);
+    clearTimeout(this.searchTimeout);
     if (this.hapClient) {
       this.hapClient.destroy();
     }

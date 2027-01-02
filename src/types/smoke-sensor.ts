@@ -28,11 +28,16 @@ export class SmokeSensor extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const value = service.serviceCharacteristics.find(x => x.uuid === Characteristic.SmokeDetected)?.value;
+    if (value === undefined || value === null) {
+      return { online: false } as any; // not measured yet: never make up a safe state
+    }
+
     return {
       online: true,
       currentSensorStateData: [{
         name: 'SmokeLevel',
-        currentSensorState: service.serviceCharacteristics.find(x => x.uuid === Characteristic.SmokeDetected)?.value
+        currentSensorState: value
           ? 'smoke detected'
           : 'no smoke detected',
       }],
