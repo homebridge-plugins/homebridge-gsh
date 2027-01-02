@@ -22,9 +22,14 @@ export class MotionSensor extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const value = service.serviceCharacteristics.find(x => x.uuid === Characteristic.MotionDetected)?.value;
+    if (value === undefined || value === null) {
+      return { online: false } as any; // not measured yet: never make up a motion state
+    }
+
     return {
       online: true,
-      occupancy: service.serviceCharacteristics.find(x => x.uuid === Characteristic.MotionDetected)?.value ? 'OCCUPIED' : 'UNOCCUPIED',
+      occupancy: value ? 'OCCUPIED' : 'UNOCCUPIED',
     } as any;
   }
 

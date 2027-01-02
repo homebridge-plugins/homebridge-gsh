@@ -22,9 +22,14 @@ export class ContactSensor extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const value = service.serviceCharacteristics.find(x => x.uuid === Characteristic.ContactSensorState)?.value;
+    if (value === undefined || value === null) {
+      return { online: false } as any; // not measured yet: never make up a closed state
+    }
+
     return {
       online: true,
-      openPercent: service.serviceCharacteristics.find(x => x.uuid === Characteristic.ContactSensorState)?.value ? 100 : 0,
+      openPercent: value ? 100 : 0,
     } as any;
   }
 

@@ -6,19 +6,22 @@ import { debounceTime, map } from 'rxjs/operators';
 import { Characteristic } from './hap-types.js';
 
 import { PluginConfig } from './interfaces.js';
-import { Log } from './logger.js';
+import { Log, redact, stringifyForLog } from './logger.js';
 
 import type { API } from 'homebridge';
 import { createHash } from 'node:crypto';
 import { Battery } from './types/battery-status.js';
 import { CarbonMonoxideSensor } from './types/carbon-monoxide-sensor.js';
 import { ContactSensor } from './types/contact-sensor.js';
+import { AirPurifier } from './types/air-purifier.js';
 import { Door } from './types/door.js';
 import { Doorbell } from './types/doorbell.js';
 import { Fan, Fanv2 } from './types/fan.js';
 import { GarageDoorOpener } from './types/garage-door-opener.js';
 import { HeaterCooler } from './types/heater-cooler.js';
 import { HumiditySensor } from './types/humidity-sensor.js';
+import { HumidifierDehumidifier } from './types/humidifier-dehumidifier.js';
+import { LeakSensor } from './types/leak-sensor.js';
 import { Lightbulb } from './types/lightbulb.js';
 import { LockMechanism } from './types/lock-mechanism.js';
 import { MotionSensor } from './types/motion-sensor.js';
@@ -26,11 +29,13 @@ import { OccupancySensor } from './types/occupancy-sensor.js';
 import { SecuritySystem } from './types/security-system.js';
 import { Sensor } from './types/sensors.js';
 import { SmokeSensor } from './types/smoke-sensor.js';
+import { Speaker } from './types/speaker.js';
 import { Switch } from './types/switch.js';
 import { Television } from './types/television.js';
 import { TemperatureSensor } from './types/temperature-sensor.js';
 import { Thermostat } from './types/thermostat.js';
 import { WindowCovering } from './types/window-covering.js';
+import { Valve } from './types/valve.js';
 import { Window } from './types/window.js';
 import { Camera, CAMERA_STREAM_TYPE, CAMERA_TIER_STREAM_TYPE } from './types/camera.js';
 import { HapCameraStream, TierCameraStream, WebRTCBridge } from '@homebridge/camera-utils/webrtc';
@@ -49,6 +54,9 @@ interface CameraSession {
   timer?: ReturnType<typeof setTimeout>;
 }
 
+/* When to search again for bridges that were not found yet, in minutes. The last one repeats. */
+const SEARCH_AGAIN_MINUTES = [1, 2, 5, 10, 30];
+
 export class Hap {
   socket;
   log: Log;
@@ -62,6 +70,10 @@ export class Hap {
   private discoveryTimeout: NodeJS.Timeout;
   // eslint-disable-next-line no-undef
   private syncTimeout: NodeJS.Timeout;
+  // eslint-disable-next-line no-undef
+  private reloadTimeout: NodeJS.Timeout;
+  // eslint-disable-next-line no-undef
+  private searchTimeout: NodeJS.Timeout;
   private api: API;
   private configDiscoveryTimeout: number;
   private configDiscoveryWait: number;
@@ -72,15 +84,16 @@ export class Hap {
   private offlineReport: string;
   private shuttingDown = false;
 
-  // These are just placeholers to prevent linting errors.  And this comment is to stop review agents from complaining about this code.
-  private dummy = {
-    sync: () => undefined,
-    query: () => undefined,
-    execute: () => undefined,
-  };
+  /*
+   * Services that are part of another service's Google device, such as a TV's speaker or a combined sensor, by the
+   * unique id of the service. The types fill these in during SYNC.
+   */
+  primaryServices: Record<string, ServiceType> = {};
+  secondaryServices: Record<string, ServiceType[]> = {};
 
   /* GSH Supported types */
   types = {
+    AirPurifier: new AirPurifier(),
     Door: new Door(this),
     Doorbell: new Doorbell(this),
     CameraRTPStreamManagement: new Camera(this),
@@ -90,6 +103,8 @@ export class Hap {
     GarageDoorOpener: new GarageDoorOpener(this),
     HeaterCooler: new HeaterCooler(this),
     HumiditySensor: new HumiditySensor(),
+    HumidifierDehumidifier: new HumidifierDehumidifier(),
+    LeakSensor: new LeakSensor(),
     Lightbulb: new Lightbulb(),
     LockMechanism: new LockMechanism(),
     Outlet: new Switch(),
@@ -98,10 +113,12 @@ export class Hap {
     Television: new Television(this),
     TemperatureSensor: new TemperatureSensor(this),
     Thermostat: new Thermostat(this),
+    Valve: new Valve(),
     Window: new Window(this),
     WindowCovering: new WindowCovering(),
-    Speaker: this.dummy,
-    InputSource: this.dummy,
+    SmartSpeaker: new Speaker(this),
+    Speaker: new Speaker(this),
+    InputSource: undefined, // part of a TV
     ContactSensor: new ContactSensor(),
     CarbonMonoxideSensor: new CarbonMonoxideSensor(),
     SmokeSensor: new SmokeSensor(),
@@ -150,6 +167,7 @@ export class Hap {
     Characteristic.SecuritySystemTargetState,
     Characteristic.SecuritySystemCurrentState,
     Characteristic.ActiveIdentifier,
+    Characteristic.Volume,
     Characteristic.Mute,
     Characteristic.ContactSensorState,
     Characteristic.CarbonMonoxideDetected,
@@ -157,6 +175,7 @@ export class Hap {
     Characteristic.CurrentMediaState,
     Characteristic.MotionDetected,
     Characteristic.SmokeDetected,
+    Characteristic.LeakDetected,
     Characteristic.StatusLowBattery,
     Characteristic.BatteryLevel,
     Characteristic.ProgrammableSwitchEvent,
@@ -194,49 +213,87 @@ export class Hap {
       }
     }
 
-    if (config.combineSensors) {
-      Object.keys(this.types).forEach(type => {
-        if (this.types[type] === this.dummy) {
-          return;
+    // Let every type answer for the secondary services of its device too
+    Object.keys(this.types).filter(type => this.types[type]).forEach(type => {
+      this.types[type] = new class extends this.types[type].constructor {
+        private root: Hap;
+
+        constructor(hap: Hap) {
+          super(hap);
+          this.root = hap;
         }
-        this.types[type] = new class extends this.types[type].constructor {
-          private primaryService = {};
-          private secondaryServices = {};
-          private types;
 
-          constructor(hap) {
-            super(hap);
-            this.types = hap.types;
+        sync(service, primaryResponse) {
+          const response = super.sync(service, primaryResponse); // a speaker finds its TV here
+          if (!response) {
+            return undefined;
+          }
+          const primary = this.root.primaryServices[service.uniqueId];
+          if (primary && !primaryResponse) {
+            return this.root.types[primary.type].sync(primary); // responds as the device it is part of
+          }
+          this.root.secondaryServices[service.uniqueId]?.forEach(secondary => {
+            const update = this.root.types[secondary.type].sync(secondary, response);
+            if (!update) {
+              return;
+            }
+            const attributes = { ...response.attributes, ...update.attributes };
+            response.traits = [...new Set([...response.traits, ...update.traits])];
+            if (Object.keys(attributes).length > 0) {
+              response.attributes = attributes;
+            }
+          });
+          return response;
+        }
+
+        query(service, primaryResponse) {
+          const primary = this.root.primaryServices[service.uniqueId];
+          if (primary && !primaryResponse) {
+            const response = this.root.types[primary.type].query(primary); // responds as the device it is part of
+            return response && { ...response, id: response.id ?? primary.uniqueId };
           }
 
-          sync(service) {
-            const response = super.sync(service);
-            this.secondaryServices[service.uniqueId]?.forEach(secondary => {
-              const update = this.types[secondary.type].sync(secondary, response);
-              const attribute = { ...response.attributes, ...update.attributes };
-              response.traits = [...response.traits, ...update.traits];
-              if (Object.keys(attribute).length > 0) {
-                response.attributes = attribute;
-              }
-            });
+          const response = super.query(service, primaryResponse);
+          const secondaries = this.root.secondaryServices[service.uniqueId];
+          if (!response || !secondaries?.length) {
             return response;
           }
-
-          query(service) {
-            const response = super.query(service);
-            this.secondaryServices[service.uniqueId]?.forEach(secondary => {
-              const update = this.types[secondary.type].query(secondary, response);
-              Object.assign(response, update);
-            });
+          const offline = response.online === false;
+          if (offline && !this.root.sensorTypes[service.type]) {
             return response;
           }
-
-          exec(service, command) {
-            return super.exec(service, command);
+          // a sensor without a value is left out, so it doesn't make the others offline
+          const known = secondaries
+            .map(secondary => this.root.types[secondary.type].query(secondary, response))
+            .filter(update => update && update.online !== false);
+          if (offline && !known.length) {
+            return response;
           }
-        }(this);
-      });
+          return Object.assign({}, offline ? {} : response, ...known);
+        }
 
+        async execute(service, command) {
+          let response = await super.execute(service, command);
+          if (response) {
+            return response;
+          }
+          // the type leaves this command to a secondary service, such as a TV's speaker
+          for (const secondary of this.root.secondaryServices[service.uniqueId] ?? []) {
+            const result = await this.root.types[secondary.type].execute(secondary, command);
+            if (result?.status === 'SUCCESS') {
+              return { ...result, ids: [service.uniqueId] };
+            }
+            if (!response || result?.errorCode) {
+              response = { ...result, ids: [service.uniqueId] };
+            }
+          }
+          return response
+            ?? { ids: [service.uniqueId], status: 'ERROR', debugString: `unknown command ${command.execution[0]?.command}` };
+        }
+      }(this);
+    });
+
+    if (config.combineSensors) {
       for (const service of this.sensorServices) {
         this.sensorTypes[service] = this.types[service];
         this.types[service] = this.sensors;
@@ -261,7 +318,8 @@ export class Hap {
       .subscribe((data) => {
         const pendingStateReport = this.pendingStateReport;
         this.pendingStateReport = [];
-        this.processPendingStateReports(pendingStateReport);
+        this.processPendingStateReports(pendingStateReport)
+          .catch(e => this.log.error(`Failed to send a state report: ${e.message}`));
       });
   }
 
@@ -300,17 +358,46 @@ export class Hap {
     this.discoveryTimeout = setTimeout(() => {
       this.log.debug('No more instances discovered, publishing services');
       this.hapClient.removeListener('instance-discovered', this.waitForNoMoreDiscoveries);
-      this.start();
-      this.requestSync();
-      this.hapClient.on('instance-discovered', this.requestSync.bind(this));  // Request sync on new instance discovery
+      this.startAndSync();
+      // a bridge that is new, moved or has other accessories
+      this.hapClient.on('instance-discovered', this.reloadSoon);
+      this.searchAgain();
     }, this.configDiscoveryTimeout * 1000);
   };
+
+  private startAndSync() {
+    this.start()
+      .then(() => this.requestSync())
+      .catch(e => this.log.error(`Failed to load the accessories: ${e.message}`));
+  }
+
+  private reloadSoon = () => {
+    clearTimeout(this.reloadTimeout);
+    this.reloadTimeout = setTimeout(() => this.startAndSync(), this.configDiscoveryTimeout * 1000);
+  };
+
+  /**
+   * hap-client stops searching after the discovery timeout, so a bridge that starts later is only found by
+   * searching again. Bridges that are already known and didn't change are not reported again.
+   */
+  private searchAgain(attempt = 0) {
+    const minutes = SEARCH_AGAIN_MINUTES[Math.min(attempt, SEARCH_AGAIN_MINUTES.length - 1)];
+    this.searchTimeout = setTimeout(() => {
+      this.hapClient.refreshInstances();
+      this.searchAgain(attempt + 1);
+    }, minutes * 60 * 1000);
+  }
 
   /**
    * Start processing
    */
   async start() {
-    this.services = await this.loadAccessories();
+    const loaded = await this.loadAccessories();
+    // A bridge that doesn't answer right now still has its devices. Without them in the next SYNC, Google would
+    // remove them from their rooms and routines.
+    const missing = (this.services || []).filter(x => !loaded.some(y => y.instance?.username === x.instance?.username)
+      && !this.isBridgeAnswering(x.instance?.username));
+    this.services = [...loaded, ...missing];
     this.log.info(`Discovered ${this.services.length} accessories`);
     this.ready = true;
     await this.buildSyncResponse();
@@ -323,6 +410,12 @@ export class Hap {
       this.handleServiceUpdate(services);
       // this.reportStateSubject.next(services[0].uniqueId);
     });
+  }
+
+  /** Whether the last read from a bridge worked */
+  private isBridgeAnswering(username: string): boolean {
+    const instance = (this.hapClient as any).instances?.find(x => x.username === username);
+    return !!instance && !instance.connectionFailedCount;
   }
 
   /**
@@ -346,6 +439,8 @@ export class Hap {
    * Build Google SYNC intent payload
    */
   async buildSyncResponse(): Promise<SmartHomeV1SyncDevices[]> {
+    this.primaryServices = {};
+    this.secondaryServices = {};
     const devices = this.services.filter((service) =>
       this.types?.[service.type]?.sync,
     ).reduce((response, service) => {
@@ -389,6 +484,8 @@ export class Hap {
     }
     this.shuttingDown = true;
     clearTimeout(this.syncTimeout);
+    clearTimeout(this.reloadTimeout);
+    clearTimeout(this.searchTimeout);
     void this.closeAllCameraSessions();
 
     if (this.offlineReport && this.socket.isConnected()) {
@@ -427,14 +524,17 @@ export class Hap {
       response[device.id] = {};
       if (service) {
         try {
-          await this.getStatus(service);
+          // hap-client answers undefined when it can't reach the bridge
+          if (!await this.getStatus(service)) {
+            throw new Error('its bridge can\'t be reached');
+          }
         } catch (e) {
           // hap-client 5.5+ throws when the accessory answers a read with a HAP error (e.g. -70402, not responding)
           this.log.warn(`QUERY: ${service.serviceName} did not respond: ${e.message}`);
           response[device.id] = { online: false, status: 'OFFLINE', errorCode: 'deviceOffline' };
           continue;
         }
-        const result = this.types[service.type].query(service);
+        const result = this.types[service.type]?.query(service);
         if (!result) {
           // not a Google device (any more), e.g. a camera's secondary stream that Google still has from an earlier sync
           response[device.id] = { online: false, status: 'ERROR', errorCode: 'deviceNotFound' };
@@ -446,7 +546,7 @@ export class Hap {
           this.log.error(`Unexpected query response ${target.serviceName} instead of ${service.serviceName}. ${update}`);
           continue;
         }
-        response[device.id] = update;
+        response[device.id] = update.online === false ? { ...update, status: 'OFFLINE', errorCode: 'deviceOffline' } : update;
       }
     }
 
@@ -467,7 +567,7 @@ export class Hap {
         if (service) {
           this.log.debug(`Processing command ${command.execution[0].command} for ${device.id} and ${service.serviceName}`);
           // check if two factor auth is required, and if we have it
-          if (this.config.twoFactorAuthPin && this.types[service.type].is2faRequired?.(command)
+          if (this.config.twoFactorAuthPin && this.types[service.type]?.is2faRequired?.(command)
             && !(command.execution.length && command.execution[0].challenge
               && command.execution[0].challenge.pin === this.config.twoFactorAuthPin.toString()
             )
@@ -488,16 +588,18 @@ export class Hap {
             } catch (error) {
               if (this.config.debug) {
                 this.log.debug(`Error executing service: ${JSON.stringify(service)}`);
-                this.log.debug(`Error executing command: ${JSON.stringify(command)}`);
+                this.log.debug(`Error executing command: ${stringifyForLog(command)}`);
                 this.log.debug(error);
               }
-              this.log.error(`Error executing command: ${error.message}`);
+              // hap-client puts the Homebridge pin in the message when a bridge refuses it
+              const message = redact(error.message, [this.pin]);
+              this.log.error(`Error executing command: ${message}`);
               response.push({
                 ids: [device.id],
                 status: 'ERROR',
                 // errorCode is required with ERROR: https://developers.home.google.com/cloud-to-cloud/intents/errors-exceptions
                 errorCode: error?.name === 'HapCharacteristicError' ? 'deviceOffline' : 'transientError',
-                debugString: error.message,
+                debugString: message,
               });
             }
           }
@@ -527,7 +629,7 @@ export class Hap {
     }
     try {
       const { id, ...states } = (this.types[service.type].query(service) || {}) as any;
-      if (id || !Object.keys(states).length) {
+      if (id || !Object.keys(states).length || states.online === false) {
         return result;
       }
       return { ...result, states: { online: true, ...states } };
@@ -560,12 +662,17 @@ export class Hap {
           this.log.error(`Failed to write discovery response to file: ${e.message}`);
         }
       }
-      services = services.filter(x => this.types[x.type] !== undefined);
+      // The speaker of a camera or doorbell is for two-way audio, and isn't a Google device
+      const twoWayAudio = ['Microphone', 'Doorbell', CAMERA_STREAM_TYPE, CAMERA_TIER_STREAM_TYPE];
+      const sameAccessory = (x: ServiceType, y: ServiceType) => x.aid === y.aid && x.instance?.username === y.instance?.username;
+      const all = services;
+      services = services.filter(x => x.type !== 'Speaker' || !all.some(y => twoWayAudio.includes(y.type) && sameAccessory(x, y)));
+      services = services.filter(x => x.type in this.types);
       // With cameras on, a camera's own motion sensor is left out: Google won't show an accessory that has one as a
       // camera. With cameras off there are no camera services here, and motion sensors are sent as before.
       const isCamera = (x: ServiceType) => x.type === CAMERA_STREAM_TYPE || x.type === CAMERA_TIER_STREAM_TYPE;
       services = services.filter(x => x.type !== 'MotionSensor'
-        || !services.some(y => isCamera(y) && y.aid === x.aid && y.instance?.username === x.instance?.username));
+        || !services.some(y => isCamera(y) && sameAccessory(x, y)));
       this.log.debug(`Loaded ${services.length} accessories from Homebridge - pre filter`);
       services = services.filter(x => !this.instanceBlacklist.find(y => y === x?.instance?.username));
       // Pre-compile accessoryFilter strings into RegExp objects
@@ -589,7 +696,7 @@ export class Hap {
       services = services.filter(x => !this.accessorySerialFilter.includes(x.accessoryInformation['Serial Number']));
       // if 2fa is forced for this service type, but a pin has not been set ignore the service
       services = services.filter(x => {
-        if (this.types[x.type].twoFactorRequired && !this.config.twoFactorAuthPin && !this.config.disablePinCodeRequirement) {
+        if (this.types[x.type]?.twoFactorRequired && !this.config.twoFactorAuthPin && !this.config.disablePinCodeRequirement) {
           this.log.warn(`Not registering ${x.serviceName} - Pin code has not been set and is required for secure ` +
             `${x.type} accessory types. See https://git.io/JUQWX`);
           return false;
@@ -601,9 +708,7 @@ export class Hap {
       services = services.map(service => {
         return {
           ...service,
-          uniqueId: createHash('sha256')
-            .update(`${service.instance.username}${service.aid}${service.iid}${service.uuid}`)
-            .digest('hex'),
+          uniqueId: this.uniqueIdOf(service),
         };
       });      // The embeded uniqueId formula is different with Hap Client
       this.log.debug(`Returned ${services.length} accessories from Homebridge - post filter`);
@@ -616,6 +721,29 @@ export class Hap {
       }
       return [];
     });
+  }
+
+  private uniqueIdOf(service: ServiceType): string {
+    return createHash('sha256')
+      .update(`${service.instance.username}${service.aid}${service.iid}${service.uuid}`)
+      .digest('hex');
+  }
+
+  /**
+   * Read the current values of all services, with one request per bridge
+   * @returns the unique ids of the services that answered
+   */
+  private async refreshAllValues(): Promise<Set<string>> {
+    const current = new Map((await this.hapClient.getAllServices()).map(x => [this.uniqueIdOf(x), x]));
+    for (const service of this.services) {
+      for (const characteristic of service.serviceCharacteristics) {
+        const read = current.get(service.uniqueId)?.serviceCharacteristics.find(x => x.iid === characteristic.iid);
+        if (read) {
+          characteristic.value = read.value;
+        }
+      }
+    }
+    return new Set(current.keys());
   }
 
   /**
@@ -647,7 +775,7 @@ export class Hap {
       if (!service || !this.types?.[service.type]?.query) {
         continue;
       }
-      // dummy types (e.g. Speaker, InputSource) return undefined from query()
+      // services that are not a Google device (e.g. a speaker without volume or mute) return undefined from query()
       const result = this.types[service.type].query(service);
       if (!result) {
         continue;
@@ -671,6 +799,8 @@ export class Hap {
       return;
     }
 
+    const answered = await this.refreshAllValues();
+
     this.services
       .filter((service) => this.types?.[service.type]?.query)
       .map((service) => {
@@ -682,7 +812,7 @@ export class Hap {
         }
 
         const { id = service.uniqueId, ...update } = result;
-        states[id] = update;
+        states[id] = answered.has(service.uniqueId) ? update : { online: false };
       });
 
     return await this.sendStateReport(states);
@@ -735,6 +865,8 @@ export class Hap {
     if (this.syncTimeout) {
       clearTimeout(this.syncTimeout);
     }
+    clearTimeout(this.reloadTimeout);
+    clearTimeout(this.searchTimeout);
     if (this.hapClient) {
       this.hapClient.destroy();
     }

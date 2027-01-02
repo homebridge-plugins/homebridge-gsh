@@ -44,6 +44,15 @@ Control your supported [Homebridge](https://github.com/homebridge/homebridge) ac
   - On / Off
   - Fan Speed (percentage and named speeds, see [Fan Voice Commands](#fan-voice-commands))
   - Reverse (when the fan supports Rotation Direction)
+- Air Purifier
+  - On / Off
+  - Fan Speed
+  - Auto mode and oscillation
+- Humidifier / Dehumidifier
+  - On / Off
+  - Target humidity
+  - Fan Speed
+- Valve, Sprinkler, Shower and Faucet
 - Window
 - Window Coverings
 - Door
@@ -54,11 +63,16 @@ Control your supported [Homebridge](https://github.com/homebridge/homebridge) ac
   - _Note: When the doorbell is pressed, Google Home speakers announce that someone is at the door. A doorbell with a camera also shows live video when **Enable cameras** is on. Voice notifications for the doorbell must be enabled in the Google Home app._
 - Garage Door (2FA required)
 - Thermostat / Heater Cooler
-- Television (On / Off)
+- Television
+  - On / Off, inputs, channels and apps
+  - Volume and mute
+- Speaker
+  - _Note: The speaker of a camera or doorbell is not added._
 - Lock Mechanism (2FA required)
 - Security System (2FA required)
 - Temperature Sensor
 - Humidity Sensor
+- Leak Sensor
 
 _Note: Google Smart Home does not currently support all "sensor" devices such as Motion Sensors or Occupancy Sensors etc._
 

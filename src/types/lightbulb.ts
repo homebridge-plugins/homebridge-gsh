@@ -87,8 +87,12 @@ export class Lightbulb extends ghToHap implements ghToHap_t {
         return { ids: [service.uniqueId], status: 'SUCCESS' };
       }
       case ('action.devices.commands.BrightnessAbsolute'): {
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.On).setValue(command.execution[0].params.on);
-        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.Brightness).setValue(command.execution[0].params.brightness);
+        // Google only sends the brightness: any level turns the light on, and 0 turns it off
+        const { brightness } = command.execution[0].params;
+        await service.serviceCharacteristics.find(x => x.uuid === Characteristic.On).setValue(brightness > 0);
+        if (brightness > 0) {
+          await service.serviceCharacteristics.find(x => x.uuid === Characteristic.Brightness).setValue(brightness);
+        }
         return { ids: [service.uniqueId], status: 'SUCCESS' };
       }
       case ('action.devices.commands.ColorAbsolute'): {

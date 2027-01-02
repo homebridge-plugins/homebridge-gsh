@@ -14,7 +14,7 @@ export class HomebridgeGoogleSmartHome {
     public api: API,
   ) {
     if (this.config.token) {
-      this.start();
+      this.start().catch(e => this.log.error(`Failed to start: ${e.message}`));
     }
   }
 

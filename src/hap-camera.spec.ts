@@ -12,7 +12,7 @@ const service = (type: string, iid: number) => ({
   serviceCharacteristics: [{ type: 'MotionDetected', value: true }],
   accessoryInformation: { Manufacturer: 'Homebridge', Model: 'Camera', Name: 'Front Camera' },
   instance,
-  refreshCharacteristics: vi.fn(async () => undefined),
+  refreshCharacteristics: vi.fn(async () => ({})),
 });
 
 describe('cameras in Hap', () => {

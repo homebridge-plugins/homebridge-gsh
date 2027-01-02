@@ -59,6 +59,11 @@ export class SecuritySystem extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const value = service.serviceCharacteristics.find(x => x.uuid === Characteristic.SecuritySystemCurrentState)?.value;
+    if (value === undefined || value === null) {
+      return { online: false } as any; // not measured yet: never make up an alarm state
+    }
+
     const availableSystemCurrentStates = ['HOME', 'AWAY', 'NIGHT', 'OFF'];
 
     const response = {
@@ -66,7 +71,7 @@ export class SecuritySystem extends ghToHap implements ghToHap_t {
       //  status: 'SUCCESS',
     } as any;
 
-    const securitySystemCurrentState: number = Number(service.serviceCharacteristics.find(x => x.uuid === Characteristic.SecuritySystemCurrentState).value);
+    const securitySystemCurrentState: number = Number(value);
 
     const currentArmLevel = availableSystemCurrentStates[securitySystemCurrentState];
 

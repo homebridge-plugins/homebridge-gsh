@@ -19,11 +19,16 @@ export class LockMechanism extends ghToHap implements ghToHap_t {
   }
 
   query(service: ServiceType) {
+    const value = service.serviceCharacteristics.find(x => x.uuid === Characteristic.LockCurrentState)?.value;
+    if (value === undefined || value === null) {
+      return { online: false } as any; // not measured yet: never make up a lock state
+    }
+
     const response = {
       online: true,
     } as any;
 
-    const currentLockState = service.serviceCharacteristics.find(x => x.uuid === Characteristic.LockCurrentState).value;
+    const currentLockState = value;
 
     switch (currentLockState) {
       case (0): {
