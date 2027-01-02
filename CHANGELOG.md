@@ -2,7 +2,7 @@
 
 All notable changes to `homebridge-gsh` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
-## Unreleased
+## v4.2.4 (unreleased)
 
 ### Fixes
 
