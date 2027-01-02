@@ -2,7 +2,7 @@
   "name": "homebridge-gsh",
   "displayName": "Homebridge Google Smart Home",
   "type": "module",
-  "version": "4.2.2",
+  "version": "4.2.3",
   "description": "Google Smart Home",
   "homepage": "https://github.com/homebridge-plugins/homebridge-gsh/blob/latest/README.md",
   "license": "GPL-3.0",
@@ -14,6 +14,7 @@
     "url": "https://github.com/homebridge-plugins/homebridge-gsh/issues"
   },
   "keywords": [
+    "hb-voice-assistant",
     "homebridge-plugin",
     "supports-hap",
     "google smart home",
