@@ -2,6 +2,12 @@
 
 All notable changes to `homebridge-gsh` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## v4.2.3 (2027-01-01)
+
+### Changes
+
+- Added the `hb-voice-assistant` keyword, which puts the plugin in the new Voice category on the Add Plugins page of the Homebridge UI.
+
 ## v4.2.2 (2026-12-28)
 
 ### Fixes
