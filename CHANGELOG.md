@@ -12,6 +12,7 @@ All notable changes to `homebridge-gsh` will be documented in this file. This pr
 
 ### Fixes
 
+- Changing a light's brightness works again. Before, Homebridge refused the change and Google was told the light was offline.
 - Muting a TV or changing its volume is now reported to Google right away. Thanks to @banboobee. #101
 - "Turn the volume up by 5" now changes a TV's volume by 5 steps instead of 1. Thanks to @banboobee. #101
 

@@ -185,6 +185,25 @@ describe('humidifier and dehumidifier', () => {
   });
 });
 
+describe('dimmable light', () => {
+  it('takes the brightness command as Google sends it, without an on value', async () => {
+    const service = makeService('Lightbulb', { On: false, Brightness: 40 });
+    const { run } = await load([service]);
+    expect(await run('Lightbulb', 'BrightnessAbsolute', { brightness: 64 }))
+      .toMatchObject({ status: 'SUCCESS', states: { on: true, brightness: 64 } });
+    expect(written(service, 'On')).toEqual([true]);
+    expect(written(service, 'Brightness')).toEqual([64]);
+  });
+
+  it('turns off at brightness 0, and keeps its level', async () => {
+    const service = makeService('Lightbulb', { On: true, Brightness: 40 });
+    const { run } = await load([service]);
+    expect(await run('Lightbulb', 'BrightnessAbsolute', { brightness: 0 })).toMatchObject({ status: 'SUCCESS', states: { on: false } });
+    expect(written(service, 'On')).toEqual([false]);
+    expect(written(service, 'Brightness')).toEqual([]);
+  });
+});
+
 describe('speakers', () => {
   const tv = () => makeService('Television', { Active: 1, ActiveIdentifier: 1 });
   const speaker = (aid = 2) => makeService('Speaker', { Mute: false, Volume: 50 }, {}, aid);
