@@ -14,6 +14,7 @@
     "url": "https://github.com/homebridge-plugins/homebridge-gsh/issues"
   },
   "keywords": [
+    "hb-voice-assistant",
     "homebridge-plugin",
     "supports-hap",
     "google smart home",
