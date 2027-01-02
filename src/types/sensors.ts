@@ -7,42 +7,28 @@ import { ghToHap, ghToHap_t } from './ghToHapTypes.js';
  * Google device type: https://developers.home.google.com/cloud-to-cloud/guides/sensor
  */
 export class Sensor extends ghToHap implements ghToHap_t {
+  private syncResponse = {};
+
   constructor(
     private hap?: Hap,
   ) {
     super();
   }
 
-  private primaryService = {};
-  private secondaryServices = {};
-  private syncing = true;
-
-  sync(service: ServiceType, primaryResponse?: SmartHomeV1SyncDevices): SmartHomeV1SyncDevices | undefined {
-    const response = {
-      type: 'action.devices.types.SENSOR',
-      traits: [],
-      attributes: {},
-    };
-    
-    if (this.syncing === false) {       // switch to syncing
-      this.primaryService = {};
-      this.secondaryServices = {};
-      this.syncing = true;
-    }
-    if (!this.secondaryServices[service.uniqueId] && !this.primaryService[service.uniqueId]) {
-      const services = this.hap.services.filter(x => x.aid === service.aid && x.instance.username === service.instance.username) ?? [];
+  sync(service: ServiceType, primaryResponse?: SmartHomeV1SyncDevices): SmartHomeV1SyncDevices {
+    const services = this.hap.services.filter(x => x.aid === service.aid && x.instance.username === service.instance.username) ?? [];
+    if (!this.hap.secondaryServices[service.uniqueId] && !this.hap.primaryServices[service.uniqueId]) {
       const primaryService = services
         .filter(x => Object.keys(this.hap.types).includes(x.type))
         .filter(x => !this.hap.sensorServices.includes(x.type))
+        // these are part of a TV, or not always a Google device
+        .filter(x => !['InputSource', 'Speaker', 'SmartSpeaker'].includes(x.type))
         // a camera's secondary streams are not Google devices, so sensors can't be combined into them
         .filter(x => (this.hap.types[x.type] as any).isPrimaryStream?.(x) ?? true)?.[0]; // select first one.
       let primarySensor = undefined;
 
       Object.keys(this.hap.sensorTypes).forEach(sensor => {
-        const sensors = services.filter(x => x.type === sensor).map(x => {
-          this.secondaryServices[x.uniqueId] = [x]; // initialize
-          return x;
-        });
+        const sensors = services.filter(x => x.type === sensor);
         if (sensors.length > 1) { // multiple instances
           sensors.forEach(x => this.hap.log.warn(`Skipped to combine ${x.type} due to multiple service instances. ${x.serviceName}`));
           return;
@@ -56,63 +42,40 @@ export class Sensor extends ghToHap implements ghToHap_t {
           }
           if (primarySensor === undefined) {
             primarySensor = sensorService;
-            this.secondaryServices[primarySensor.uniqueId] = [];
+            this.hap.secondaryServices[primarySensor.uniqueId] = [];
             if (primaryService) {
-              this.primaryService[primarySensor.uniqueId] = primaryService;
-              this.hap.types[primaryService.type].secondaryServices[primaryService.uniqueId] = [primarySensor];
+              this.hap.primaryServices[primarySensor.uniqueId] = primaryService;
+              const secondaries = this.hap.secondaryServices[primaryService.uniqueId] ??= []; // may have a TV's speaker
+              if (!secondaries.some(x => x.uniqueId === primarySensor.uniqueId)) {
+                secondaries.push(primarySensor);
+              }
             }
           } else {
-            this.primaryService[sensorService.uniqueId] = primarySensor;
+            this.hap.primaryServices[sensorService.uniqueId] = primarySensor;
+            this.hap.secondaryServices[primarySensor.uniqueId].push(sensorService);
           }
-          // console.log('type:', service.type, ',primary:', primarySensor.serviceName, ',secondary:', sensorService.type);
-          this.secondaryServices[primarySensor.uniqueId].push(sensorService);
         }
       });
+      services  // initialize cache
+        .filter(x => Object.keys(this.hap.sensorTypes).includes(x.type))
+        .map(x => this.syncResponse[x.uniqueId] = undefined);
     }
-    // Primary non-sensor service might respond earlier without sensor properties.
-    // Create the response to overwrite it.
-    if (Object.keys(this.hap.sensorTypes).includes(this.primaryService[service.uniqueId]?.type)) {
-      return undefined;
+    if (this.syncResponse[service.uniqueId]) {
+      return this.syncResponse[service.uniqueId];
+    } else {
+      const response = this.hap.sensorTypes[service.type].sync(service, primaryResponse);
+      if (!this.hap.primaryServices[service.uniqueId] || // root node of sensor hierarchy?
+        !Object.keys(this.hap.sensorTypes).includes(this.hap.primaryServices[service.uniqueId].type)) {
+        services // cache sync responses to reduce computational cost
+          .filter(x => Object.keys(this.hap.sensorTypes).includes(x.type))
+          .map(x => this.syncResponse[x.uniqueId] = response);
+      }
+      return response;
     }
-
-    const primary = this.primaryService[service.uniqueId]; // Primary non-sensor service
-    if (primary && !primaryResponse) {
-      // upward traversal to find a root node.
-      return this.hap.types[primary.type].sync(primary); // responds as root node.
-    }
-    // root node or received root node response. collect secondary responses.
-    this.secondaryServices[service.uniqueId]?.forEach(sensor => {
-      const update = this.hap.sensorTypes[sensor.type].sync(sensor);
-      response.traits = [...response.traits, ...update.traits];
-      response.attributes = {...response.attributes, ...update.attributes};
-    });
-    // console.log(response);
-
-    return this.createSyncData(service, response);
   }
 
   query(service: ServiceType, primaryResponse?: SmartHomeV1SyncDevices) {
-    this.syncing = false;       // switch to query
-    let response = {
-      online: true,
-    } as any;
-
-    const primary = this.primaryService[service.uniqueId];
-    if (primary && !primaryResponse) {
-      // upward traversal to find a root node
-      response = this.hap.types[primary.type].query(primary);
-      response['id'] ??= primary.uniqueId; // responds as root node.
-      return response;
-    }
-    // root node or received root node response. collect secondary responses.
-    const updates = (this.secondaryServices[service.uniqueId] ?? []).map(sensor => this.hap.sensorTypes[sensor.type].query(sensor));
-    // a sensor without a value is left out, so it doesn't make the others offline
-    const known = updates.filter(update => update.online !== false);
-    if (updates.length && !known.length) {
-      return { online: false } as any;
-    }
-    Object.assign(response, ...known);
-    // console.log(response);
+    const response = this.hap.sensorTypes[service.type].query(service, primaryResponse);
 
     return response;
   }

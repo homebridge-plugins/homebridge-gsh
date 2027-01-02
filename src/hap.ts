@@ -26,6 +26,7 @@ import { OccupancySensor } from './types/occupancy-sensor.js';
 import { SecuritySystem } from './types/security-system.js';
 import { Sensor } from './types/sensors.js';
 import { SmokeSensor } from './types/smoke-sensor.js';
+import { Speaker } from './types/speaker.js';
 import { Switch } from './types/switch.js';
 import { Television } from './types/television.js';
 import { TemperatureSensor } from './types/temperature-sensor.js';
@@ -79,12 +80,12 @@ export class Hap {
   private offlineReport: string;
   private shuttingDown = false;
 
-  // These are just placeholers to prevent linting errors.  And this comment is to stop review agents from complaining about this code.
-  private dummy = {
-    sync: () => undefined,
-    query: () => undefined,
-    execute: () => undefined,
-  };
+  /*
+   * Services that are part of another service's Google device, such as a TV's speaker or a combined sensor, by the
+   * unique id of the service. The types fill these in during SYNC.
+   */
+  primaryServices: Record<string, ServiceType> = {};
+  secondaryServices: Record<string, ServiceType[]> = {};
 
   /* GSH Supported types */
   types = {
@@ -107,8 +108,9 @@ export class Hap {
     Thermostat: new Thermostat(this),
     Window: new Window(this),
     WindowCovering: new WindowCovering(),
-    Speaker: this.dummy,
-    InputSource: this.dummy,
+    SmartSpeaker: new Speaker(this),
+    Speaker: new Speaker(this),
+    InputSource: undefined, // part of a TV
     ContactSensor: new ContactSensor(),
     CarbonMonoxideSensor: new CarbonMonoxideSensor(),
     SmokeSensor: new SmokeSensor(),
@@ -157,6 +159,7 @@ export class Hap {
     Characteristic.SecuritySystemTargetState,
     Characteristic.SecuritySystemCurrentState,
     Characteristic.ActiveIdentifier,
+    Characteristic.Volume,
     Characteristic.Mute,
     Characteristic.ContactSensorState,
     Characteristic.CarbonMonoxideDetected,
@@ -201,55 +204,87 @@ export class Hap {
       }
     }
 
-    if (config.combineSensors) {
-      Object.keys(this.types).forEach(type => {
-        if (this.types[type] === this.dummy) {
-          return;
+    // Let every type answer for the secondary services of its device too
+    Object.keys(this.types).filter(type => this.types[type]).forEach(type => {
+      this.types[type] = new class extends this.types[type].constructor {
+        private root: Hap;
+
+        constructor(hap: Hap) {
+          super(hap);
+          this.root = hap;
         }
-        this.types[type] = new class extends this.types[type].constructor {
-          private primaryService = {};
-          private secondaryServices = {};
-          private types;
 
-          constructor(hap) {
-            super(hap);
-            this.types = hap.types;
+        sync(service, primaryResponse) {
+          const response = super.sync(service, primaryResponse); // a speaker finds its TV here
+          if (!response) {
+            return undefined;
           }
-
-          sync(service) {
-            const response = super.sync(service);
-            this.secondaryServices[service.uniqueId]?.forEach(secondary => {
-              const update = this.types[secondary.type].sync(secondary, response);
-              const attribute = { ...response.attributes, ...update.attributes };
-              response.traits = [...response.traits, ...update.traits];
-              if (Object.keys(attribute).length > 0) {
-                response.attributes = attribute;
-              }
-            });
-            return response;
+          const primary = this.root.primaryServices[service.uniqueId];
+          if (primary && !primaryResponse) {
+            return this.root.types[primary.type].sync(primary); // responds as the device it is part of
           }
-
-          query(service) {
-            const response = super.query(service);
-            if (response?.online === false) {
-              return response;
+          this.root.secondaryServices[service.uniqueId]?.forEach(secondary => {
+            const update = this.root.types[secondary.type].sync(secondary, response);
+            if (!update) {
+              return;
             }
-            this.secondaryServices[service.uniqueId]?.forEach(secondary => {
-              const update = this.types[secondary.type].query(secondary, response);
-              // a sensor without a value doesn't make the device it belongs to offline
-              if (update?.online !== false) {
-                Object.assign(response, update);
-              }
-            });
+            const attributes = { ...response.attributes, ...update.attributes };
+            response.traits = [...new Set([...response.traits, ...update.traits])];
+            if (Object.keys(attributes).length > 0) {
+              response.attributes = attributes;
+            }
+          });
+          return response;
+        }
+
+        query(service, primaryResponse) {
+          const primary = this.root.primaryServices[service.uniqueId];
+          if (primary && !primaryResponse) {
+            const response = this.root.types[primary.type].query(primary); // responds as the device it is part of
+            return response && { ...response, id: response.id ?? primary.uniqueId };
+          }
+
+          const response = super.query(service, primaryResponse);
+          const secondaries = this.root.secondaryServices[service.uniqueId];
+          if (!response || !secondaries?.length) {
             return response;
           }
-
-          exec(service, command) {
-            return super.exec(service, command);
+          const offline = response.online === false;
+          if (offline && !this.root.sensorTypes[service.type]) {
+            return response;
           }
-        }(this);
-      });
+          // a sensor without a value is left out, so it doesn't make the others offline
+          const known = secondaries
+            .map(secondary => this.root.types[secondary.type].query(secondary, response))
+            .filter(update => update && update.online !== false);
+          if (offline && !known.length) {
+            return response;
+          }
+          return Object.assign({}, offline ? {} : response, ...known);
+        }
 
+        async execute(service, command) {
+          let response = await super.execute(service, command);
+          if (response) {
+            return response;
+          }
+          // the type leaves this command to a secondary service, such as a TV's speaker
+          for (const secondary of this.root.secondaryServices[service.uniqueId] ?? []) {
+            const result = await this.root.types[secondary.type].execute(secondary, command);
+            if (result?.status === 'SUCCESS') {
+              return { ...result, ids: [service.uniqueId] };
+            }
+            if (!response || result?.errorCode) {
+              response = { ...result, ids: [service.uniqueId] };
+            }
+          }
+          return response
+            ?? { ids: [service.uniqueId], status: 'ERROR', debugString: `unknown command ${command.execution[0]?.command}` };
+        }
+      }(this);
+    });
+
+    if (config.combineSensors) {
       for (const service of this.sensorServices) {
         this.sensorTypes[service] = this.types[service];
         this.types[service] = this.sensors;
@@ -395,6 +430,8 @@ export class Hap {
    * Build Google SYNC intent payload
    */
   async buildSyncResponse(): Promise<SmartHomeV1SyncDevices[]> {
+    this.primaryServices = {};
+    this.secondaryServices = {};
     const devices = this.services.filter((service) =>
       this.types?.[service.type]?.sync,
     ).reduce((response, service) => {
@@ -488,7 +525,7 @@ export class Hap {
           response[device.id] = { online: false, status: 'OFFLINE', errorCode: 'deviceOffline' };
           continue;
         }
-        const result = this.types[service.type].query(service);
+        const result = this.types[service.type]?.query(service);
         if (!result) {
           // not a Google device (any more), e.g. a camera's secondary stream that Google still has from an earlier sync
           response[device.id] = { online: false, status: 'ERROR', errorCode: 'deviceNotFound' };
@@ -521,7 +558,7 @@ export class Hap {
         if (service) {
           this.log.debug(`Processing command ${command.execution[0].command} for ${device.id} and ${service.serviceName}`);
           // check if two factor auth is required, and if we have it
-          if (this.config.twoFactorAuthPin && this.types[service.type].is2faRequired?.(command)
+          if (this.config.twoFactorAuthPin && this.types[service.type]?.is2faRequired?.(command)
             && !(command.execution.length && command.execution[0].challenge
               && command.execution[0].challenge.pin === this.config.twoFactorAuthPin.toString()
             )
@@ -616,12 +653,17 @@ export class Hap {
           this.log.error(`Failed to write discovery response to file: ${e.message}`);
         }
       }
-      services = services.filter(x => this.types[x.type] !== undefined);
+      // The speaker of a camera or doorbell is for two-way audio, and isn't a Google device
+      const twoWayAudio = ['Microphone', 'Doorbell', CAMERA_STREAM_TYPE, CAMERA_TIER_STREAM_TYPE];
+      const sameAccessory = (x: ServiceType, y: ServiceType) => x.aid === y.aid && x.instance?.username === y.instance?.username;
+      const all = services;
+      services = services.filter(x => x.type !== 'Speaker' || !all.some(y => twoWayAudio.includes(y.type) && sameAccessory(x, y)));
+      services = services.filter(x => x.type in this.types);
       // With cameras on, a camera's own motion sensor is left out: Google won't show an accessory that has one as a
       // camera. With cameras off there are no camera services here, and motion sensors are sent as before.
       const isCamera = (x: ServiceType) => x.type === CAMERA_STREAM_TYPE || x.type === CAMERA_TIER_STREAM_TYPE;
       services = services.filter(x => x.type !== 'MotionSensor'
-        || !services.some(y => isCamera(y) && y.aid === x.aid && y.instance?.username === x.instance?.username));
+        || !services.some(y => isCamera(y) && sameAccessory(x, y)));
       this.log.debug(`Loaded ${services.length} accessories from Homebridge - pre filter`);
       services = services.filter(x => !this.instanceBlacklist.find(y => y === x?.instance?.username));
       // Pre-compile accessoryFilter strings into RegExp objects
@@ -645,7 +687,7 @@ export class Hap {
       services = services.filter(x => !this.accessorySerialFilter.includes(x.accessoryInformation['Serial Number']));
       // if 2fa is forced for this service type, but a pin has not been set ignore the service
       services = services.filter(x => {
-        if (this.types[x.type].twoFactorRequired && !this.config.twoFactorAuthPin && !this.config.disablePinCodeRequirement) {
+        if (this.types[x.type]?.twoFactorRequired && !this.config.twoFactorAuthPin && !this.config.disablePinCodeRequirement) {
           this.log.warn(`Not registering ${x.serviceName} - Pin code has not been set and is required for secure ` +
             `${x.type} accessory types. See https://git.io/JUQWX`);
           return false;
@@ -724,7 +766,7 @@ export class Hap {
       if (!service || !this.types?.[service.type]?.query) {
         continue;
       }
-      // dummy types (e.g. Speaker, InputSource) return undefined from query()
+      // services that are not a Google device (e.g. a speaker without volume or mute) return undefined from query()
       const result = this.types[service.type].query(service);
       if (!result) {
         continue;
